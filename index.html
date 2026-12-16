@@ -48,7 +48,7 @@
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
   .legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
   #chart { position: relative; height: 300px; }
-  #chart svg { display: block; width: 100%; height: 100%; }
+  #chart svg { display: block; width: 100%; height: 100%; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
   #chart text { fill: var(--muted); font-size: 11px; }
   .tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font-size: 12.5px; box-shadow: 0 6px 20px rgba(0,0,0,.15); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .tip b { display: block; margin-bottom: 3px; font-weight: 600; }
@@ -362,6 +362,8 @@
   }
 
   // ---- graf ----
+  let pinned = null;   // {t, py} – kurzor pripnutý prstom, ostane aj po obnove dát
+  document.addEventListener('pointerdown', (ev) => { if (pinned && !chartEl.contains(ev.target)) { pinned = null; renderChart(); } });
   const chartEl = $('chart');
   const NS = 'http://www.w3.org/2000/svg';
   const el = (name, attrs = {}, parent) => { const n = document.createElementNS(NS, name); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); if (parent) parent.appendChild(n); return n; };
@@ -417,21 +419,23 @@
     const vline = el('line', {y1: m.t, y2: H - m.b, stroke: 'var(--muted)', 'stroke-dasharray': '3 3', opacity: 0}, svg);
     const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; chartEl.appendChild(tip);
     const hit = el('rect', {x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: 'transparent'}, svg);
-    const show = (ev) => {
-      const box = chartEl.getBoundingClientRect();
-      const px = (ev.touches ? ev.touches[0].clientX : ev.clientX) - box.left;
-      const py = (ev.touches ? ev.touches[0].clientY : ev.clientY) - box.top;
-      const t = start + (px - m.l) / (W - m.l - m.r) * (end - start);
+    const dots = SERIES.map((sr) => el('circle', {r: 3.5, fill: sr.color, opacity: 0}, svg));
+    const showAt = (t, py) => {
       let lo_ = 0, hi_ = data.length - 1;
       while (hi_ - lo_ > 1) { const mid = (lo_ + hi_) >> 1; if (data[mid].t.getTime() < t) lo_ = mid; else hi_ = mid; }
       const r = Math.abs(data[lo_].t - t) < Math.abs(data[hi_].t - t) ? data[lo_] : data[hi_];
       const x = X(r.t.getTime());
       vline.setAttribute('x1', x); vline.setAttribute('x2', x); vline.setAttribute('opacity', 1);
+      SERIES.forEach((sr, i) => {
+        const v = r[sr.key];
+        if (v == null) { dots[i].setAttribute('opacity', 0); return; }
+        dots[i].setAttribute('cx', x); dots[i].setAttribute('cy', Y(v)); dots[i].setAttribute('opacity', 1);
+      });
       tip.replaceChildren();
       const b = document.createElement('b'); b.textContent = r.t.toLocaleString('sk-SK', {day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit'}); tip.appendChild(b);
-      for (const s of SERIES) {
-        const row = document.createElement('div'); const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = s.color;
-        row.append(sw, document.createTextNode(`${s.label}: ${f1(r[s.key])} °C`)); tip.appendChild(row);
+      for (const sr of SERIES) {
+        const row = document.createElement('div'); const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = sr.color;
+        row.append(sw, document.createTextNode(`${sr.label}: ${f1(r[sr.key])} °C`)); tip.appendChild(row);
       }
       tip.hidden = false;
       const tw = tip.offsetWidth, th = tip.offsetHeight;
@@ -439,10 +443,23 @@
       let topp = py - th / 2; topp = Math.max(0, Math.min(H - th, topp));
       tip.style.left = left + 'px'; tip.style.top = topp + 'px';
     };
-    const hide = () => { tip.hidden = true; vline.setAttribute('opacity', 0); };
-    hit.addEventListener('pointermove', show);
-    hit.addEventListener('pointerdown', show);
-    hit.addEventListener('pointerleave', hide);
+    const fromEvent = (ev) => {
+      const box = chartEl.getBoundingClientRect();
+      const px = ev.clientX - box.left, py = ev.clientY - box.top;
+      const t = start + (px - m.l) / (W - m.l - m.r) * (end - start);
+      return {t: Math.max(start, Math.min(end, t)), py};
+    };
+    const hide = () => { tip.hidden = true; vline.setAttribute('opacity', 0); dots.forEach((d) => d.setAttribute('opacity', 0)); };
+    // myš: kurzor ide za ňou a pri odchode zmizne; prst: kurzor ostane, kde si ho pustil
+    const onPointer = (ev) => {
+      const {t, py} = fromEvent(ev);
+      if (ev.pointerType === 'mouse') { pinned = null; showAt(t, py); }
+      else { pinned = {t, py}; showAt(t, py); }
+    };
+    hit.addEventListener('pointerdown', onPointer);
+    hit.addEventListener('pointermove', (ev) => { if (ev.pointerType === 'mouse' || ev.buttons || ev.pressure > 0) onPointer(ev); });
+    hit.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse' && !pinned) hide(); });
+    if (pinned && pinned.t >= start && pinned.t <= end) showAt(pinned.t, pinned.py);
   }
 
   // legenda
