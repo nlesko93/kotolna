@@ -9,10 +9,10 @@
   :root {
     --bg: #f4f2ee; --panel: #ffffff; --fg: #1d1f23; --muted: #6b6f76; --line: #e2dfd8;
     --pipe: #d6d2ca; --hot: #e2553d; --cold: #3a7bd5; --ok: #2f9e6b; --warn: #d08a17;
-    --c-kotol: #e2553d; --c-stredna: #d08a17; --c-spodna: #3a7bd5; --c-stup: #8a5cd6; --c-von: #2f9e6b;
+    --c-kotol: #e2553d; --c-stredna: #d08a17; --c-spodna: #3a7bd5; --c-stup: #8a5cd6; --c-von: #2f9e6b; --c-ventil: #5d6b7d;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #14161a; --panel: #1d2025; --fg: #eceae6; --muted: #9a9ea6; --line: #2e3238; --pipe: #3a3f46; }
+    :root { --bg: #14161a; --panel: #1d2025; --fg: #eceae6; --muted: #9a9ea6; --line: #2e3238; --pipe: #3a3f46; --c-ventil: #a9b4c2; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -165,13 +165,13 @@
       <text class="lbl" x="724" y="28" text-anchor="end">vonku</text>
       <text class="big" id="sVon" x="724" y="58" text-anchor="end">–</text>
     </svg>
-    <p class="note">Ventil je zmiešavací s trojbodovým servopohonom ESBE a vie posielať teplo naraz do nádrže aj do kúrenia. Ventil nemá čidlo polohy, preto sa pomer odhaduje: koľko výkonu práve prijíma nádrž oproti tomu, koľko potrebuje dom pri danej vonkajšej teplote.</p>
+    <p class="note">Ventil je zmiešavací, s trojbodovým servopohonom ESBE, ktorý riadi regulátor ADEX. Jeho poloha (otvorenie do kúrenia) sa počíta z času chodu pohonu cez dve relé na Raspberry Pi. Kým poloha nie je k dispozícii, aplikácia ju odhaduje z teplôt.</p>
   </section>
 
   <section class="states">
     <div class="card state"><div class="k">Kotol</div><div class="v" id="stKotol">–</div><div class="d" id="stKotolD"></div></div>
     <div class="card state"><div class="k">Nádrž</div><div class="v" id="stNadrz">–</div><div class="d" id="stNadrzD"></div></div>
-    <div class="card state"><div class="k">Ventil ESBE (odhad)</div><div class="v" id="stVentil">–</div><div class="d" id="stVentilD"></div></div>
+    <div class="card state"><div class="k" id="stVentilK">Ventil ESBE (odhad)</div><div class="v" id="stVentil">–</div><div class="d" id="stVentilD"></div></div>
     <div class="card state"><div class="k">Nádrž vydrží pri súčasnom počasí (odhad)</div><div class="v" id="stVydrz">–</div><div class="d" id="stVydrzD"></div></div>
   </section>
 
@@ -179,7 +179,7 @@
 
   <section class="card">
     <div class="chart-head">
-      <h2>Priebeh teplôt</h2>
+      <h2>Priebeh teplôt a ventilu</h2>
       <div class="seg" id="range">
         <button data-h="3">3 h</button><button data-h="12" class="on">12 h</button><button data-h="24">24 h</button><button data-h="40">40 h</button>
       </div>
@@ -211,7 +211,9 @@
     {key: 'b', label: 'Spodná nádrž', color: 'var(--c-spodna)'},
     {key: 's', label: 'Stúpačka', color: 'var(--c-stup)'},
     {key: 'o', label: 'Vonku', color: 'var(--c-von)'},
+    {key: 'v', label: 'Ventil (otvorenie)', color: 'var(--c-ventil)', unit: '%', dash: true},
   ];
+  const unit = (sr) => sr.unit || '°C';
 
   let rows = [];          // {t: Date, id, o, s, k, b, m}
   let lastId = 0;
@@ -222,7 +224,7 @@
   const f1 = (v) => v == null || !isFinite(v) ? '–' : v.toLocaleString('sk-SK', {minimumFractionDigits: 1, maximumFractionDigits: 1});
   const f0 = (v) => v == null || !isFinite(v) ? '–' : Math.round(v).toLocaleString('sk-SK');
   const num = (v) => { const n = parseFloat(v); return isFinite(n) ? n : null; };
-  const parse = (e) => ({t: new Date(e.created_at), id: e.entry_id, o: num(e.field1), s: num(e.field2), k: num(e.field3), b: num(e.field4), m: num(e.field5)});
+  const parse = (e) => ({t: new Date(e.created_at), id: e.entry_id, o: num(e.field1), s: num(e.field2), k: num(e.field3), b: num(e.field4), m: num(e.field5), v: num(e.field6)});
 
   async function load(results) {
     const r = await fetch(`${API}?results=${results}`, {cache: 'no-store'});
@@ -289,8 +291,13 @@
     const pTank = (sm != null && sb != null) ? TANK_HALF_KWH_PER_K * (sm + sb) : 0;   // kW (°C/h × kWh/K)
     const share = boilerHot ? (pTank > 0.3 ? pTank / (pTank + load) : 0) : null;     // podiel do nádrže 0..1
     const shareR = share == null ? null : Math.round(share * 10) * 10;
-    const toTank = boilerHot && shareR > 0;
-    const toHouse = boilerHot && shareR < 100;
+    // meraná poloha ventilu (field6), ak je čerstvá
+    const measured = x.v != null;
+    const sv = measured ? slope('v', 3) : null;   // %/h
+    const smer = sv == null ? '' : sv > 30 ? 'otvára sa' : sv < -30 ? 'zatvára sa' : 'stojí';
+    const open = measured ? x.v / 100 : null;
+    const toTank = boilerHot && (measured ? (x.v < 98 && pTank > 0.3) : shareR > 0);
+    const toHouse = boilerHot && (measured ? x.v > 2 : shareR < 100);
     const tankToHouse = !boilerHot || discharging;
 
     // schéma
@@ -309,10 +316,17 @@
     $('tg2').setAttribute('stop-color', tempColor((x.m + x.b) / 2));
     $('tg3').setAttribute('stop-color', tempColor(x.b));
     $('bg0').setAttribute('stop-color', tempColor(x.k));
-    $('sValve').textContent = !boilerHot ? 'kotol studený' : `↑ kúrenie ${100 - shareR} %`;
-    $('sValve2').textContent = !boilerHot ? '' : `→ nádrž ${shareR} %`;
-    $('fTank').style.strokeWidth = toTank ? 2 + 5 * share : 4;
-    $('fHouse').style.strokeWidth = toHouse ? 2 + 5 * (1 - share) : 4;
+    if (measured) {
+      $('sValve').textContent = `otvorený ${f0(x.v)} %`;
+      $('sValve2').textContent = smer;
+      $('fTank').style.strokeWidth = toTank ? 2 + 5 * (1 - open) : 4;
+      $('fHouse').style.strokeWidth = toHouse ? 2 + 5 * open : 4;
+    } else {
+      $('sValve').textContent = !boilerHot ? 'kotol studený' : `↑ kúrenie ${100 - shareR} %`;
+      $('sValve2').textContent = !boilerHot ? '' : `→ nádrž ${shareR} %`;
+      $('fTank').style.strokeWidth = toTank ? 2 + 5 * share : 4;
+      $('fHouse').style.strokeWidth = toHouse ? 2 + 5 * (1 - share) : 4;
+    }
     $('valveToTank').setAttribute('fill', toTank ? 'var(--hot)' : 'var(--muted)');
     $('valveToHouse').setAttribute('fill', toHouse ? 'var(--hot)' : 'var(--muted)');
     $('fBoiler').classList.toggle('on', boilerHot);
@@ -325,8 +339,15 @@
     // stavové karty
     $('stKotol').textContent = burning ? 'Horí' : boilerHot ? 'Dohorieva / chladne' : 'Vyhasnutý';
     $('stKotolD').textContent = `${f1(x.k)} °C, ${trendText(sk)}`;
-    $('stVentil').textContent = !boilerHot ? 'Kotol studený' : shareR >= 100 ? 'Všetko do nádrže' : shareR <= 0 ? 'Všetko do kúrenia' : `${shareR} % do nádrže`;
-    $('stVentilD').textContent = !boilerHot ? 'dom sa kúri z nádrže' : `nádrž prijíma ≈ ${f1(Math.max(0, pTank))} kW, dom potrebuje ≈ ${f1(load)} kW`;
+    if (measured) {
+      $('stVentilK').textContent = 'Ventil ESBE (meraná poloha)';
+      $('stVentil').textContent = x.v <= 1 ? 'Zatvorený' : x.v >= 99 ? 'Naplno otvorený' : `Otvorený ${f0(x.v)} %`;
+      $('stVentilD').textContent = `${smer ? smer + ' · ' : ''}nádrž prijíma ≈ ${f1(Math.max(0, pTank))} kW, dom potrebuje ≈ ${f1(load)} kW`;
+    } else {
+      $('stVentilK').textContent = 'Ventil ESBE (odhad)';
+      $('stVentil').textContent = !boilerHot ? 'Kotol studený' : shareR >= 100 ? 'Všetko do nádrže' : shareR <= 0 ? 'Všetko do kúrenia' : `${shareR} % do nádrže`;
+      $('stVentilD').textContent = !boilerHot ? 'dom sa kúri z nádrže' : `nádrž prijíma ≈ ${f1(Math.max(0, pTank))} kW, dom potrebuje ≈ ${f1(load)} kW`;
+    }
     $('stNadrz').textContent = charging ? 'Nabíja sa' : discharging ? 'Vybíja sa' : 'Bez veľkej zmeny';
     $('stNadrzD').textContent = `${f0(pct)} % · ${f1(Math.max(0, e))} z ${f0(emax)} kWh · stredná ${trendText(sm)}`;
     const hoursLeft = Math.max(0, e) / load;
@@ -342,8 +363,8 @@
       const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = s.color;
       lab.append(sw, document.createTextNode(s.label));
       const val = document.createElement('div'); val.className = 'val';
-      val.textContent = f1(x[s.key]); const u = document.createElement('small'); u.textContent = ' °C'; val.appendChild(u);
-      const tr = document.createElement('div'); tr.className = 'tr'; tr.textContent = trendText(slope(s.key));
+      val.textContent = s.key === 'v' ? f0(x.v) : f1(x[s.key]); const u = document.createElement('small'); u.textContent = ' ' + unit(s); val.appendChild(u);
+      const tr = document.createElement('div'); tr.className = 'tr'; tr.textContent = s.key === 'v' ? (x.v == null ? 'zatiaľ bez dát' : smer) : trendText(slope(s.key));
       card.append(lab, val, tr); tiles.appendChild(card);
     }
   }
@@ -392,7 +413,7 @@
     const svg = el('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Priebeh teplôt za posledných ${hours} hodín`}, chartEl);
     for (const v of niceTicks(lo, hi, 6)) {
       el('line', {x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: 'var(--line)'}, svg);
-      const tx = el('text', {x: m.l - 6, y: Y(v) + 4, 'text-anchor': 'end'}, svg); tx.textContent = v + '°';
+      const tx = el('text', {x: m.l - 6, y: Y(v) + 4, 'text-anchor': 'end'}, svg); tx.textContent = String(v);
     }
     // časové značky
     const stepH = hours <= 3 ? 0.5 : hours <= 12 ? 2 : hours <= 24 ? 4 : 8;
@@ -414,7 +435,7 @@
         if (v != null) { dstr += (pen ? 'L' : 'M') + X(r.t.getTime()).toFixed(1) + ',' + Y(v).toFixed(1); pen = true; }
         prevT = r.t.getTime();
       }
-      el('path', {d: dstr, fill: 'none', stroke: s.color, 'stroke-width': s.key === 'k' || s.key === 'm' ? 2 : 1.5, 'stroke-linejoin': 'round'}, svg);
+      el('path', {d: dstr, fill: 'none', stroke: s.color, 'stroke-width': s.key === 'k' || s.key === 'm' ? 2 : 1.5, 'stroke-linejoin': 'round', ...(s.dash ? {'stroke-dasharray': '6 4'} : {})}, svg);
     }
     const vline = el('line', {y1: m.t, y2: H - m.b, stroke: 'var(--muted)', 'stroke-dasharray': '3 3', opacity: 0}, svg);
     const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; chartEl.appendChild(tip);
@@ -435,7 +456,7 @@
       const b = document.createElement('b'); b.textContent = r.t.toLocaleString('sk-SK', {day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit'}); tip.appendChild(b);
       for (const sr of SERIES) {
         const row = document.createElement('div'); const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = sr.color;
-        row.append(sw, document.createTextNode(`${sr.label}: ${f1(r[sr.key])} °C`)); tip.appendChild(row);
+        row.append(sw, document.createTextNode(`${sr.label}: ${sr.key === 'v' ? f0(r.v) : f1(r[sr.key])} ${unit(sr)}`)); tip.appendChild(row);
       }
       tip.hidden = false;
       const tw = tip.offsetWidth, th = tip.offsetHeight;
@@ -465,7 +486,8 @@
   // legenda
   for (const s of SERIES) {
     const sp = document.createElement('span'); const i = document.createElement('i'); i.style.background = s.color;
-    sp.append(i, document.createTextNode(s.label)); $('legend').appendChild(sp);
+    if (s.dash) i.style.background = `repeating-linear-gradient(90deg, ${s.color} 0 6px, transparent 6px 10px)`;
+    sp.append(i, document.createTextNode(s.unit ? `${s.label}, ${s.unit}` : s.label)); $('legend').appendChild(sp);
   }
   $('range').addEventListener('click', (ev) => {
     const b = ev.target.closest('button'); if (!b) return;

@@ -23,11 +23,12 @@ teploty priamo z verejného ThingSpeak kanála
 | field3 | Teplota kotla |
 | field4 | Spodná časť nádrže |
 | field5 | Stredná časť nádrže |
+| field6 | Ventil ESBE – otvorenie do kúrenia, % (z času chodu servopohonu, snímané cez 2 relé na Raspberry Pi) |
 
 ## Ako sa počítajú odhady
 
 - **Energia nádrže** = 400 l × 1,163 Wh/(l·K) × ((T_stredná − 30) + (T_spodná − 30)); maximum pri 85 °C je ≈ 51 kWh.
 - **Výdrž nádrže** = energia / (0,25 kW/K × (20 °C − T_vonku)). Tepelná strata 0,25 kW/K je odhad z histórie kanála 163879 (2016–2026).
-- **Smer prúdenia a stav ventilu** sa odhadujú z toho, ako sa menia teploty – ventil nemá vlastné čidlo.
+- **Poloha ventilu** sa berie z poľa field6. Keď chýba, odhaduje sa z toho, ako sa menia teploty.
 
 Všetko je v jednom súbore `index.html`, bez servera a bez knižníc.
