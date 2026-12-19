@@ -88,7 +88,7 @@
   </header>
 
   <section class="card schema">
-    <svg viewBox="0 0 760 430" role="img" aria-label="Schéma kúrenia: kotol s Ladomatom nabíja akumulačnú nádrž, zmiešavací ventil ESBE pripravuje vodu do radiátorov">
+    <svg viewBox="0 0 760 430" role="img" aria-label="Schéma kúrenia: výstup kotla ide do zmiešavacieho ventilu ESBE, nádrž je pripojená odbočkou, spiatočka cez Ladomat do kotla">
       <defs>
         <linearGradient id="tankFill" x1="0" y1="0" x2="0" y2="1">
           <stop id="tg0" offset="0%" stop-color="#999"/>
@@ -103,17 +103,19 @@
       </defs>
 
       <!-- potrubie -->
-      <path class="pipe" d="M105,150 V110 H326 V130"/>
+      <path class="pipe" d="M105,150 V110 H470 V212"/>
+      <path class="pipe" d="M326,110 V130"/>
       <path class="pipe" d="M326,380 V410 H105 V352"/>
-      <path class="pipe" d="M382,160 H470 V212"/>
       <path class="pipe" d="M488,230 H600"/>
       <path class="pipe" d="M668,330 V410 H326"/>
       <path class="pipe" d="M470,410 V248"/>
 
       <!-- prúdenie -->
-      <path id="fCharge" class="flow hot" d="M105,150 V110 H326 V130"/>
+      <path id="fBoilerOut" class="flow hot" d="M105,150 V110 H326"/>
+      <path id="fToTank" class="flow hot" d="M326,110 V130"/>
+      <path id="fFromTank" class="flow hot" d="M326,130 V110"/>
       <path id="fChargeRet" class="flow cold" d="M326,380 V410 H105 V352"/>
-      <path id="fTankOut" class="flow hot" d="M382,160 H470 V212"/>
+      <path id="fToValve" class="flow hot" d="M326,110 H470 V212"/>
       <path id="fSupply" class="flow hot" d="M488,230 H600"/>
       <path id="fReturn" class="flow cold" d="M668,330 V410 H326"/>
       <path id="fBypass" class="flow cold" d="M470,410 V248"/>
@@ -145,7 +147,7 @@
       <text class="big tanktxt" id="sTankPct" x="326" y="196" text-anchor="middle">–</text>
       <text class="lbl tanktxt" id="sTankKwh" x="326" y="220" text-anchor="middle">kWh</text>
 
-      <!-- zmiešavací ventil ESBE: z nádrže zhora, spiatočka zdola, výstup doprava -->
+      <!-- zmiešavací ventil ESBE: horúca voda zhora (kotol / vrch nádrže), spiatočka zdola, výstup doprava -->
       <g transform="translate(470,230)">
         <circle r="18" class="box"/>
         <path id="valveIn" d="M0,0 L-8,-14 L8,-14 Z" fill="var(--muted)"/>
@@ -176,7 +178,7 @@
       <text class="lbl" x="731" y="28" text-anchor="end">vonku</text>
       <text class="big" id="sVon" x="731" y="58" text-anchor="end">–</text>
     </svg>
-    <p class="note">Kotol Viessmann Vitoligno nabíja nádrž cez Ladomat. Zmiešavací ventil ESBE (riadi ho ADEX) mieša horúcu vodu z vrchu nádrže so spiatočkou z radiátorov tak, aby stúpačka mala požadovanú teplotu. Poloha ventilu sa počíta z času chodu servopohonu cez dve relé na Raspberry Pi.</p>
+    <p class="note">Výstup kotla Viessmann Vitoligno ide priamo do zmiešavacieho ventilu ESBE a vrch nádrže je naň pripojený odbočkou. Keď kotol horí, prebytok tepla ide do nádrže; keď nehorí, ventil berie vodu z nádrže. Spiatočka sa do kotla vracia cez Ladomat. Ventil (riadi ho ADEX) mieša horúcu vodu so spiatočkou z radiátorov tak, aby stúpačka mala požadovanú teplotu. Poloha ventilu sa počíta z času chodu servopohonu cez dve relé na Raspberry Pi.</p>
   </section>
 
   <section class="states">
@@ -328,12 +330,14 @@
     const fromTank = heating && open > 0.02, bypass = heating && open < 0.98;
     $('valveIn').setAttribute('fill', fromTank ? 'var(--hot)' : 'var(--muted)');
     $('valveBy').setAttribute('fill', bypass ? 'var(--cold)' : 'var(--muted)');
-    $('fTankOut').style.strokeWidth = 2 + 5 * open;
+    $('fToValve').style.strokeWidth = 2 + 5 * open;
     $('fReturn').style.strokeWidth = 2 + 5 * open;
     $('fBypass').style.strokeWidth = 2 + 5 * (1 - open);
-    $('fCharge').classList.toggle('on', ladomat);
+    $('fBoilerOut').classList.toggle('on', ladomat);
     $('fChargeRet').classList.toggle('on', ladomat);
-    $('fTankOut').classList.toggle('on', fromTank);
+    $('fToTank').classList.toggle('on', ladomat && pTank > 0.3);
+    $('fFromTank').classList.toggle('on', fromTank && pTank < -0.3);
+    $('fToValve').classList.toggle('on', fromTank);
     $('fSupply').classList.toggle('on', heating);
     $('fReturn').classList.toggle('on', fromTank);
     $('fBypass').classList.toggle('on', bypass);
@@ -344,7 +348,7 @@
     $('stVentilK').textContent = 'Zmiešavací ventil ESBE';
     if (measured) {
       $('stVentil').textContent = x.v <= 1 ? 'Zatvorený' : x.v >= 99 ? 'Naplno otvorený' : `Otvorený ${f0(x.v)} %`;
-      $('stVentilD').textContent = `${smer ? smer + ' · ' : ''}${x.v <= 1 ? 'do radiátorov ide len spiatočka' : 'mieša vodu z nádrže so spiatočkou'} · stúpačka ${f1(x.s)} °C`;
+      $('stVentilD').textContent = `${smer ? smer + ' · ' : ''}${x.v <= 1 ? 'do radiátorov ide len spiatočka' : (ladomat ? 'mieša vodu z kotla so spiatočkou' : 'mieša vodu z nádrže so spiatočkou')} · stúpačka ${f1(x.s)} °C`;
     } else {
       $('stVentil').textContent = 'Poloha nemeraná';
       $('stVentilD').textContent = `stúpačka ${f1(x.s)} °C`;
