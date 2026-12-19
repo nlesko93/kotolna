@@ -2,7 +2,7 @@
 
 ### 👉 Beží tu: **<https://nlesko93.github.io/kotolna/>**
 
-Živý prehľad kúrenia v rodinnom dome: drevosplyňovací kotol s Ladomatom nabíja akumulačnú nádrž 800 l,
+Živý prehľad kúrenia v rodinnom dome: drevosplyňovací kotol Viessmann Vitoligno s Ladomatom nabíja akumulačnú nádrž 800 l,
 z nádrže sa cez zmiešavací ventil ESBE (riadi ho ADEX Comfort 12) kúri do radiátorov. Stránka si každých 20 sekúnd načíta aktuálne
 teploty priamo z verejného ThingSpeak kanála
 [66456 „Kotolňa (okamžité)“](https://thingspeak.mathworks.com/channels/66456).
