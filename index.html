@@ -104,25 +104,25 @@
 
       <!-- potrubie -->
       <path class="pipe" d="M105,150 V110 H470 V212"/>
-      <path class="pipe" d="M326,110 V130"/>
-      <path class="pipe" d="M326,380 V410 H128"/>
-      <path class="pipe" d="M105,110 H22 V410 H52"/>
+      <path class="pipe" d="M356,110 V130"/>
+      <path class="pipe" d="M356,380 V410 H128"/>
+      <path class="pipe" d="M195,110 V384 H120 V396"/>
       <path class="pipe" d="M105,396 V352"/>
       <path class="pipe" d="M488,230 H600"/>
-      <path class="pipe" d="M668,330 V410 H326"/>
+      <path class="pipe" d="M668,330 V410 H356"/>
       <path class="pipe" d="M470,410 V248"/>
 
       <!-- prúdenie -->
       <path id="fBoilerUp" class="flow hot" d="M105,150 V110"/>
-      <path id="fBoilerOut" class="flow hot" d="M105,110 H326"/>
-      <path id="fLadoLoop" class="flow hot" d="M105,110 H22 V410 H52"/>
+      <path id="fBoilerOut" class="flow hot" d="M105,110 H356"/>
+      <path id="fLadoLoop" class="flow hot" d="M105,110 H195 V384 H120 V396"/>
       <path id="fLadoIn" class="flow hot" d="M105,396 V352"/>
-      <path id="fToTank" class="flow hot" d="M326,110 V130"/>
-      <path id="fFromTank" class="flow hot" d="M326,130 V110"/>
-      <path id="fChargeRet" class="flow cold" d="M326,380 V410 H128"/>
-      <path id="fToValve" class="flow hot" d="M326,110 H470 V212"/>
+      <path id="fToTank" class="flow hot" d="M356,110 V130"/>
+      <path id="fFromTank" class="flow hot" d="M356,130 V110"/>
+      <path id="fChargeRet" class="flow cold" d="M356,380 V410 H128"/>
+      <path id="fToValve" class="flow hot" d="M356,110 H470 V212"/>
       <path id="fSupply" class="flow hot" d="M488,230 H600"/>
-      <path id="fReturn" class="flow cold" d="M668,330 V410 H326"/>
+      <path id="fReturn" class="flow cold" d="M668,330 V410 H356"/>
       <path id="fBypass" class="flow cold" d="M470,410 V248"/>
 
       <!-- kotol -->
@@ -141,16 +141,16 @@
       <text class="lbl" x="90" y="415" text-anchor="middle" style="fill:var(--fg)">Ladomat</text>
 
       <!-- nádrž -->
-      <rect x="270" y="130" width="112" height="250" rx="40" fill="url(#tankFill)" stroke="var(--fg)" stroke-width="2"/>
-      <line x1="272" y1="246" x2="380" y2="246" stroke="var(--fg)" stroke-opacity=".25" stroke-dasharray="4 4"/>
-      <text class="lbl" x="326" y="364" text-anchor="middle" style="fill:#1d1f23">Nádrž 800 l</text>
-      <g class="badge" transform="translate(178,231)"><rect width="86" height="30" rx="8"/><text id="sStredna" x="43" y="19" text-anchor="middle">–</text></g>
-      <text class="lbl" x="221" y="280" text-anchor="middle">stredná</text>
-      <g class="badge" transform="translate(178,326)"><rect width="86" height="30" rx="8"/><text id="sSpodna" x="43" y="19" text-anchor="middle">–</text></g>
-      <text class="lbl" x="221" y="375" text-anchor="middle">spodná</text>
-      <circle cx="270" cy="246" r="4" fill="var(--fg)"/><circle cx="270" cy="341" r="4" fill="var(--fg)"/>
-      <text class="big tanktxt" id="sTankPct" x="326" y="196" text-anchor="middle">–</text>
-      <text class="lbl tanktxt" id="sTankKwh" x="326" y="220" text-anchor="middle">kWh</text>
+      <rect x="300" y="130" width="112" height="250" rx="40" fill="url(#tankFill)" stroke="var(--fg)" stroke-width="2"/>
+      <line x1="302" y1="246" x2="410" y2="246" stroke="var(--fg)" stroke-opacity=".25" stroke-dasharray="4 4"/>
+      <text class="lbl" x="356" y="364" text-anchor="middle" style="fill:#1d1f23">Nádrž 800 l</text>
+      <g class="badge" transform="translate(207,231)"><rect width="86" height="30" rx="8"/><text id="sStredna" x="43" y="19" text-anchor="middle">–</text></g>
+      <text class="lbl" x="250" y="280" text-anchor="middle">stredná</text>
+      <g class="badge" transform="translate(207,326)"><rect width="86" height="30" rx="8"/><text id="sSpodna" x="43" y="19" text-anchor="middle">–</text></g>
+      <text class="lbl" x="250" y="375" text-anchor="middle">spodná</text>
+      <circle cx="300" cy="246" r="4" fill="var(--fg)"/><circle cx="300" cy="341" r="4" fill="var(--fg)"/>
+      <text class="big tanktxt" id="sTankPct" x="356" y="196" text-anchor="middle">–</text>
+      <text class="lbl tanktxt" id="sTankKwh" x="356" y="220" text-anchor="middle">kWh</text>
 
       <!-- zmiešavací ventil ESBE: horúca voda zhora (kotol / vrch nádrže), spiatočka zdola, výstup doprava -->
       <g transform="translate(470,230)">
