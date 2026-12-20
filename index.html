@@ -105,16 +105,21 @@
       <!-- potrubie -->
       <path class="pipe" d="M105,150 V110 H470 V212"/>
       <path class="pipe" d="M326,110 V130"/>
-      <path class="pipe" d="M326,380 V410 H105 V352"/>
+      <path class="pipe" d="M326,380 V410 H128"/>
+      <path class="pipe" d="M105,110 H22 V410 H52"/>
+      <path class="pipe" d="M105,396 V352"/>
       <path class="pipe" d="M488,230 H600"/>
       <path class="pipe" d="M668,330 V410 H326"/>
       <path class="pipe" d="M470,410 V248"/>
 
       <!-- prúdenie -->
-      <path id="fBoilerOut" class="flow hot" d="M105,150 V110 H326"/>
+      <path id="fBoilerUp" class="flow hot" d="M105,150 V110"/>
+      <path id="fBoilerOut" class="flow hot" d="M105,110 H326"/>
+      <path id="fLadoLoop" class="flow hot" d="M105,110 H22 V410 H52"/>
+      <path id="fLadoIn" class="flow hot" d="M105,396 V352"/>
       <path id="fToTank" class="flow hot" d="M326,110 V130"/>
       <path id="fFromTank" class="flow hot" d="M326,130 V110"/>
-      <path id="fChargeRet" class="flow cold" d="M326,380 V410 H105 V352"/>
+      <path id="fChargeRet" class="flow cold" d="M326,380 V410 H128"/>
       <path id="fToValve" class="flow hot" d="M326,110 H470 V212"/>
       <path id="fSupply" class="flow hot" d="M488,230 H600"/>
       <path id="fReturn" class="flow cold" d="M668,330 V410 H326"/>
@@ -132,8 +137,8 @@
       </g>
 
       <!-- Ladomat na spiatočke kotla -->
-      <rect class="box" x="178" y="396" width="76" height="28" rx="8"/>
-      <text class="lbl" x="216" y="415" text-anchor="middle" style="fill:var(--fg)">Ladomat</text>
+      <rect class="box" x="52" y="396" width="76" height="28" rx="8"/>
+      <text class="lbl" x="90" y="415" text-anchor="middle" style="fill:var(--fg)">Ladomat</text>
 
       <!-- nádrž -->
       <rect x="270" y="130" width="112" height="250" rx="40" fill="url(#tankFill)" stroke="var(--fg)" stroke-width="2"/>
@@ -178,7 +183,7 @@
       <text class="lbl" x="731" y="28" text-anchor="end">vonku</text>
       <text class="big" id="sVon" x="731" y="58" text-anchor="end">–</text>
     </svg>
-    <p class="note">Výstup kotla Viessmann Vitoligno ide priamo do zmiešavacieho ventilu ESBE a vrch nádrže je naň pripojený odbočkou. Keď kotol horí, prebytok tepla ide do nádrže; keď nehorí, ventil berie vodu z nádrže. Spiatočka sa do kotla vracia cez Ladomat. Ventil (riadi ho ADEX) mieša horúcu vodu so spiatočkou z radiátorov tak, aby stúpačka mala požadovanú teplotu. Poloha ventilu sa počíta z času chodu servopohonu cez dve relé na Raspberry Pi.</p>
+    <p class="note">Kým kotol Viessmann Vitoligno nemá 75 °C, Ladomat drží obeh vody len v kotli. Nad 75 °C ide výstup kotla priamo do zmiešavacieho ventilu ESBE a vrch nádrže je naň pripojený odbočkou. Keď kotol horí, prebytok tepla ide do nádrže; keď nehorí, ventil berie vodu z nádrže. Spiatočka sa do kotla vracia cez Ladomat. Ventil (riadi ho ADEX) mieša horúcu vodu so spiatočkou z radiátorov tak, aby stúpačka mala požadovanú teplotu. Poloha ventilu sa počíta z času chodu servopohonu cez dve relé na Raspberry Pi.</p>
   </section>
 
   <section class="states">
@@ -217,6 +222,7 @@
   const MAX_POINTS = 8000;              // ThingSpeak vráti najviac 8000 záznamov (~40 h)
   const TANK_HALF_KWH_PER_K = 0.4 * 1.163;   // 400 l vody na polovicu nádrže
   const T_REF = 30, T_MAX = 85, UA = 0.25, T_IN = 20;
+  const LADOMAT_T = 75;   // Ladomat púšťa vodu z kotla do systému až nad touto teplotou
 
   const SERIES = [
     {key: 'k', label: 'Kotol', color: 'var(--c-kotol)'},
@@ -301,7 +307,9 @@
     const charging = sm != null && sm > 1.5;
     const discharging = sm != null && sm < -1.5;
     const pTank = (sm != null && sb != null) ? TANK_HALF_KWH_PER_K * (sm + sb) : 0;   // kW, + nabíja / − vybíja
-    const ladomat = x.k >= 65 && (burning || charging);       // kotol nabíja nádrž cez Ladomat
+    const pumpOn = burning || x.k >= 60;                      // čerpadlo Ladomatu beží
+    const ladomat = pumpOn && x.k >= LADOMAT_T - 1;           // Ladomat otvoril: kotol dodáva teplo do systému
+    const ladoLoop = pumpOn && !ladomat;                      // pod 75 °C obieha voda len cez kotol a Ladomat
     const heating = x.s != null && x.s > 28;                  // čerpadlo vykurovacieho okruhu beží
     // meraná poloha ventilu (field6), ak je čerstvá
     const measured = x.v != null;
@@ -317,7 +325,7 @@
     $('sVon').textContent = f1(x.o) + ' °C';
     $('sTankPct').textContent = f0(pct) + ' %';
     $('sTankKwh').textContent = f1(Math.max(0, e)) + ' kWh';
-    $('sKotolState').textContent = burning ? 'horí' : boilerHot ? 'chladne' : 'vyhasnutý';
+    $('sKotolState').textContent = ladoLoop && burning ? 'nahrieva sa' : burning ? 'horí' : boilerHot ? 'chladne' : 'vyhasnutý';
     $('flame').setAttribute('opacity', burning ? 1 : 0);
     const top = Math.max(x.m, x.b);
     $('tg0').setAttribute('stop-color', tempColor(top));
@@ -333,6 +341,9 @@
     $('fToValve').style.strokeWidth = 2 + 5 * open;
     $('fReturn').style.strokeWidth = 2 + 5 * open;
     $('fBypass').style.strokeWidth = 2 + 5 * (1 - open);
+    $('fBoilerUp').classList.toggle('on', pumpOn);
+    $('fLadoIn').classList.toggle('on', pumpOn);
+    $('fLadoLoop').classList.toggle('on', ladoLoop);
     $('fBoilerOut').classList.toggle('on', ladomat);
     $('fChargeRet').classList.toggle('on', ladomat);
     $('fToTank').classList.toggle('on', ladomat && pTank > 0.3);
@@ -344,7 +355,7 @@
 
     // stavové karty
     $('stKotol').textContent = burning ? 'Horí' : boilerHot ? 'Dohorieva / chladne' : 'Vyhasnutý';
-    $('stKotolD').textContent = `${f1(x.k)} °C, ${trendText(sk)}`;
+    $('stKotolD').textContent = `${f1(x.k)} °C, ${trendText(sk)}${ladoLoop ? ' · Ladomat: obeh len v kotle (pod 75 °C)' : ladomat ? ' · Ladomat otvorený' : ''}`;
     $('stVentilK').textContent = 'Zmiešavací ventil ESBE';
     if (measured) {
       $('stVentil').textContent = x.v <= 1 ? 'Zatvorený' : x.v >= 99 ? 'Naplno otvorený' : `Otvorený ${f0(x.v)} %`;
