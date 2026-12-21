@@ -10,9 +10,10 @@
     --bg: #f4f2ee; --panel: #ffffff; --fg: #1d1f23; --muted: #6b6f76; --line: #e2dfd8;
     --pipe: #d6d2ca; --hot: #e2553d; --cold: #3a7bd5; --ok: #2f9e6b; --warn: #d08a17;
     --c-kotol: #e2553d; --c-stredna: #d08a17; --c-spodna: #3a7bd5; --c-stup: #8a5cd6; --c-von: #2f9e6b; --c-ventil: #5d6b7d;
+    --c-drevo: #b4772f; --c-drevo2: #dcc08f; --c-old: #c9c4bb;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #14161a; --panel: #1d2025; --fg: #eceae6; --muted: #9a9ea6; --line: #2e3238; --pipe: #3a3f46; --c-ventil: #a9b4c2; }
+    :root { --bg: #14161a; --panel: #1d2025; --fg: #eceae6; --muted: #9a9ea6; --line: #2e3238; --pipe: #3a3f46; --c-ventil: #a9b4c2; --c-drevo2: #7d6440; --c-old: #4a4f57; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -55,6 +56,24 @@
   .tip div { display: flex; align-items: center; gap: 6px; }
   footer { font-size: 12.5px; color: var(--muted); }
   footer a { color: inherit; }
+
+
+  /* história a drevo */
+  .lead { margin: 0 0 10px; max-width: 75ch; }
+  .lead b { font-variant-numeric: tabular-nums; }
+  .hchart { position: relative; height: 260px; }
+  .hchart svg { display: block; width: 100%; height: 100%; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+  .hchart text { fill: var(--muted); font-size: 11px; }
+  .legend i.box { width: 10px; height: 10px; border-radius: 3px; }
+  .tbl { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13.5px; }
+  th, td { padding: 6px 9px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 500; font-size: 12.5px; }
+  tr.cur td { font-weight: 600; }
+  details.card summary { cursor: pointer; font-weight: 600; }
+  details.card p, details.card li { font-size: 13.5px; max-width: 80ch; }
+  .hist-sep { font-size: 17px; font-weight: 600; margin: 10px 0 -4px; }
 
   /* schema */
   .pipe { fill: none; stroke: var(--pipe); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
@@ -200,17 +219,67 @@
     <div class="chart-head">
       <h2>Priebeh teplôt a ventilu</h2>
       <div class="seg" id="range">
-        <button data-h="3">3 h</button><button data-h="12" class="on">12 h</button><button data-h="24">24 h</button><button data-h="40">40 h</button>
+        <button data-h="3">3 h</button><button data-h="12" class="on">12 h</button><button data-h="24">24 h</button><button data-h="40">40 h</button><button data-h="72">3 dni</button><button data-h="168">7 dní</button>
       </div>
     </div>
     <div class="legend" id="legend"></div>
     <div id="chart"></div>
+    <p class="note" id="chartNote"></p>
   </section>
+
+  <h2 class="hist-sep">História a spotreba dreva</h2>
+
+  <section class="card" id="drevo">
+    <p class="lead" id="hLead">Načítavam históriu…</p>
+    <div class="tiles" id="hTiles"></div>
+  </section>
+
+  <section class="card">
+    <h2>Táto sezóna po dňoch</h2>
+    <p class="note" style="margin:0 0 6px">Stĺpce: odhad spáleného dreva za deň. Čiara: priemerná vonkajšia teplota (pravá os). Dni bez kúrenia nemajú stĺpec. Dnešok sa započíta zajtra.</p>
+    <div class="legend"><span><i class="box" style="background:var(--c-drevo)"></i>Drevo, kg/deň</span><span><i style="background:var(--c-von)"></i>Vonku, °C</span></div>
+    <div class="hchart" id="chDays"></div>
+  </section>
+
+  <section class="card">
+    <h2>Porovnanie sezón</h2>
+    <p class="note" style="margin:0 0 6px" id="seasNote">Odhad spáleného dreva v tonách.</p>
+    <div class="legend"><span><i class="box" style="background:var(--c-drevo)"></i><span id="seasLegTd">od 1. 9. po rovnaký deň</span></span><span><i class="box" style="background:var(--c-drevo2)"></i>Celá sezóna</span></div>
+    <div class="hchart" id="chSeasons"></div>
+  </section>
+
+  <section class="card">
+    <h2>Drevo podľa mesiacov</h2>
+    <p class="note" style="margin:0 0 6px">Priemerná denná spotreba (kg/deň) vo vykurovacích dňoch. Mesiace s menej ako 7 vykurovacími dňami sú vynechané.</p>
+    <div class="legend" id="monLeg"></div>
+    <div class="hchart" id="chMonths"></div>
+  </section>
+
+  <section class="card">
+    <h2>Sezóny v číslach</h2>
+    <p class="note" style="margin:0 0 6px">Priemery za vykurovacie dni (september – máj). Bežiaca sezóna je zatiaľ len po včerajšok.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Sezóna</th><th>Vykur. dni</th><th>Vonku °C</th><th>Priloženia/deň</th><th>Kotol °C</th><th>Teplo MWh</th><th>Drevo t</th></tr></thead>
+      <tbody id="tbSeasons"></tbody>
+    </table></div>
+  </section>
+
+  <details class="card">
+    <summary>Ako sa počíta teplo a drevo</summary>
+    <p>Nádrž (800 l, výška 180 cm) má dve elektronické čidlá, na 105 a 30 cm. Rozloženie teploty po výške je podľa odpočtov troch analógových teplomerov z 20.–21. 12. 2026: nad 105 cm má nádrž teplotu ako horné čidlo a hlavný prechod medzi teplou a studenou vodou je medzi 30 a 80 cm. Z toho, ako rýchlo nádrž stráca energiu, keď sa dom kúri len z nej, sa odhadla tepelná strata domu 0,29 kW/K (podľa sezóny 0,27–0,33); naprieč rokmi sa takmer nemenila.</p>
+    <ul>
+      <li>Teplo za deň = 0,29 kW/K × (20 °C − priemerná vonkajšia teplota) × 24 h.</li>
+      <li>Drevo = teplo / (4,0 kWh/kg × účinnosť kotla 75 %).</li>
+      <li>Vykurovací deň: aspoň 18 hodín záznamov a kotol v priemere nad 45 °C alebo aspoň jedno priloženie.</li>
+      <li>Priloženie: teplota kotla stúpne aspoň o 3 °C medzi dvoma polhodinovými záznamami, keď bol pod 78 °C; nárasty do 90 minút od seba sú jedno priloženie.</li>
+    </ul>
+    <p>Je to odhad. Neráta s teplom, ktoré odovzdá sám kotol a potrubie, ani s presnou výhrevnosťou dreva. Keď poznáte, koľko dreva sa naozaj spálilo za niektorú sezónu, dá sa model doladiť. Uzavreté sezóny sú v súbore <a href="data/historia.json">data/historia.json</a>, bežiaca sa ráta priamo z kanála 163879.</p>
+  </details>
 
   <footer>
     Dáta: ThingSpeak kanál <a href="https://thingspeak.mathworks.com/channels/66456" target="_blank" rel="noopener">66456 (okamžité)</a>, obnova každých 20 s.
     Energia nádrže = 800 l (výška 180 cm), teplotný profil z dvoch čidiel podľa odpočtov analógových teplomerov (nad 105 cm ako „stredná“, na 80 cm spodná + 78 % rozdielu, na 10 cm spodná − 15 % rozdielu), počítané od 30 °C.
-    Výdrž = energia / (0,25 kW/K × (20 °C − vonku)).
+    Výdrž = energia / (0,29 kW/K × (20 °C − vonku)). História a drevo: polhodinový kanál <a href="https://thingspeak.mathworks.com/channels/163879" target="_blank" rel="noopener">163879</a>.
   </footer>
 </div>
 
@@ -227,7 +296,7 @@
   const TANK_K = 800 / 180 * 1.163 / 1000;   // kWh/(K·cm)
   const tankKwh = (m, b) => TANK_K * (113.75 * m + 66.25 * b - 180 * T_REF);
   const tankKw = (sm, sb) => TANK_K * (113.75 * sm + 66.25 * sb);   // °C/h → kW
-  const T_REF = 30, T_MAX = 85, UA = 0.25, T_IN = 20;
+  const T_REF = 30, T_MAX = 85, UA = 0.29, T_IN = 20;
   const LADOMAT_T = 75;   // Ladomat púšťa vodu z kotla do systému až nad touto teplotou
 
   const SERIES = [
@@ -422,9 +491,12 @@
 
   function renderChart() {
     chartEl.replaceChildren();
-    if (!rows.length) return;
-    const end = rows[rows.length - 1].t.getTime(), start = end - hours * 3600000;
-    let data = rows.filter((r) => r.t.getTime() >= start);
+    const longRange = hours > 40;   // 3 a 7 dní z polhodinového kanála
+    const src = longRange ? slow : rows;
+    $('chartNote').textContent = longRange ? (slow.length ? 'Polhodinové záznamy. Krátke čiarky pri hornom okraji označujú priloženie do kotla.' : 'Načítavam polhodinové dáta…') : '';
+    if (!src.length) return;
+    const end = src[src.length - 1].t.getTime(), start = end - hours * 3600000;
+    let data = src.filter((r) => r.t.getTime() >= start);
     const W = chartEl.clientWidth, H = chartEl.clientHeight, m = {t: 10, r: 10, b: 24, l: 38};
     // zriedenie pre rýchlosť
     const maxPts = Math.max(200, Math.floor(W * 1.5));
@@ -440,7 +512,7 @@
       const tx = el('text', {x: m.l - 6, y: Y(v) + 4, 'text-anchor': 'end'}, svg); tx.textContent = String(v);
     }
     // časové značky
-    const stepH = hours <= 3 ? 0.5 : hours <= 12 ? 2 : hours <= 24 ? 4 : 8;
+    const stepH = hours <= 3 ? 0.5 : hours <= 12 ? 2 : hours <= 24 ? 4 : hours <= 40 ? 8 : hours <= 72 ? 12 : 24;
     const first = new Date(start); first.setMinutes(0, 0, 0);
     for (let t = first.getTime(); t <= end; t += 1800000) {
       const d = new Date(t); const hh = d.getHours() + d.getMinutes() / 60;
@@ -454,13 +526,14 @@
       let dstr = '', pen = false, prevT = null;
       for (const r of data) {
         const v = r[s.key];
-        const gap = prevT != null && r.t.getTime() - prevT > 10 * 60000;
+        const gap = prevT != null && r.t.getTime() - prevT > (longRange ? 50 : 10) * 60000;
         if (v == null || gap) pen = false;
         if (v != null) { dstr += (pen ? 'L' : 'M') + X(r.t.getTime()).toFixed(1) + ',' + Y(v).toFixed(1); pen = true; }
         prevT = r.t.getTime();
       }
       el('path', {d: dstr, fill: 'none', stroke: s.color, 'stroke-width': s.key === 'k' || s.key === 'm' ? 2 : 1.5, 'stroke-linejoin': 'round', ...(s.dash ? {'stroke-dasharray': '6 4'} : {})}, svg);
     }
+    if (longRange) for (const r of data) if (r.stoke) el('line', {x1: X(r.t.getTime()), x2: X(r.t.getTime()), y1: m.t, y2: m.t + 12, stroke: 'var(--fg)', 'stroke-width': 2, opacity: .55}, svg);
     const vline = el('line', {y1: m.t, y2: H - m.b, stroke: 'var(--muted)', 'stroke-dasharray': '3 3', opacity: 0}, svg);
     const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; chartEl.appendChild(tip);
     const hit = el('rect', {x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: 'transparent'}, svg);
@@ -477,7 +550,7 @@
         dots[i].setAttribute('cx', x); dots[i].setAttribute('cy', Y(v)); dots[i].setAttribute('opacity', 1);
       });
       tip.replaceChildren();
-      const b = document.createElement('b'); b.textContent = r.t.toLocaleString('sk-SK', {day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit'}); tip.appendChild(b);
+      const b = document.createElement('b'); b.textContent = r.t.toLocaleString('sk-SK', {day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit'}) + (longRange && r.stoke ? ' · priloženie' : ''); tip.appendChild(b);
       for (const sr of SERIES) {
         const row = document.createElement('div'); const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = sr.color;
         row.append(sw, document.createTextNode(`${sr.label}: ${sr.key === 'v' ? f0(r.v) : f1(r[sr.key])} ${unit(sr)}`)); tip.appendChild(row);
@@ -520,6 +593,326 @@
     renderChart();
   });
   new ResizeObserver(() => renderChart()).observe(chartEl);
+
+  // ================= história a drevo (polhodinový kanál 163879) =================
+  const SLOW_API = 'https://api.thingspeak.com/channels/163879/feeds.json';
+  const WOOD_KWH = 4.0, EFF = 0.75;
+  const dayFmt = new Intl.DateTimeFormat('sv-SE', {timeZone: 'Europe/Bratislava', year: 'numeric', month: '2-digit', day: '2-digit'});
+  const okT = (v) => v != null && v > -45 && v < 115;
+  let slow = [], slowLast = 0, hist = null, histErr = null;
+  const tsParam = (ms) => new Date(ms).toISOString().slice(0, 19).replace('T', '%20');
+  const seasonKey = (y) => `${y}/${String(y + 1).slice(2)}`;
+  function seasonNow() {
+    const today = dayFmt.format(Date.now());
+    const y = +today.slice(0, 4), mo = +today.slice(5, 7);
+    const sy = mo >= 9 ? y : y - 1;
+    let cutoff = dayFmt.format(Date.now() - 864e5);
+    const last = `${sy + 1}-05-31`;
+    if (cutoff > last) cutoff = last;
+    return {key: seasonKey(sy), sy, start: `${sy}-09-01`, cutoff};
+  }
+  const addDays = (iso, n) => new Date(Date.parse(iso + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const daysBetween = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
+
+  // priloženie: kotol stúpne aspoň o 3 °C medzi dvoma polhodinovými záznamami, keď bol pod 78 °C; do 90 min = jedno priloženie
+  function markStokes(list) {
+    let prev = null, lastStoke = -Infinity;
+    for (const r of list) {
+      r.stoke = false;
+      if (!okT(r.k)) continue;
+      const t = r.t.getTime();
+      if (prev && t - prev.t <= 45 * 60e3 && prev.k < 78 && r.k - prev.k >= 3) {
+        if (t - lastStoke > 90 * 60e3) { r.stoke = true; lastStoke = t; }
+      }
+      prev = {t, k: r.k};
+    }
+  }
+  function daily(list) {
+    const days = new Map();
+    for (const r of list) {
+      const key = dayFmt.format(r.t);
+      let d = days.get(key);
+      if (!d) { d = {datum: key, n: 0, oS: 0, oN: 0, kS: 0, kN: 0, st: 0}; days.set(key, d); }
+      d.n++;
+      if (okT(r.o)) { d.oS += r.o; d.oN++; }
+      if (okT(r.k)) { d.kS += r.k; d.kN++; }
+      if (r.stoke) d.st++;
+    }
+    return [...days.values()].map((d) => {
+      const vonk = d.oN ? d.oS / d.oN : null, kotol = d.kN ? d.kS / d.kN : null;
+      const heat = d.n >= 36 && vonk != null && ((kotol != null && kotol > 45) || d.st > 0);
+      const kwh = heat ? UA * Math.max(0, T_IN - vonk) * 24 : null;
+      return {datum: d.datum, vonk, kotol, st: d.st, kwh, kg: kwh == null ? null : kwh / (WOOD_KWH * EFF)};
+    });
+  }
+
+  async function loadSlowSeason() {
+    const s = seasonNow();
+    const from = Date.parse(s.start + 'T00:00:00Z') - 3 * 3600e3 - 7 * 864e5;   // aj posledný týždeň pred sezónou kvôli grafu „7 dní“
+    const to = Date.now() + 3600e3;
+    const from2 = Math.min(from, Date.now() - 8 * 864e5);
+    const out = [];
+    for (let a = from2; a < to; a += 120 * 864e5) {
+      const r = await fetch(`${SLOW_API}?start=${tsParam(a)}&end=${tsParam(Math.min(to, a + 120 * 864e5))}&results=8000`, {cache: 'no-store'});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      for (const e of j.feeds || []) out.push(parse(e));
+    }
+    const seen = new Set();
+    slow = out.filter((x) => !isNaN(x.t) && !seen.has(x.id) && seen.add(x.id)).sort((a, b) => a.id - b.id);
+    slowLast = slow.length ? slow[slow.length - 1].id : 0;
+    markStokes(slow);
+  }
+  async function refreshSlow() {
+    const r = await fetch(`${SLOW_API}?results=6`, {cache: 'no-store'});
+    if (!r.ok) return false;
+    const j = await r.json();
+    let added = false;
+    for (const e of j.feeds || []) { const x = parse(e); if (x.id > slowLast && !isNaN(x.t)) { slow.push(x); slowLast = x.id; added = true; } }
+    if (added) markStokes(slow);
+    return added;
+  }
+
+  // ---- výpočet sezón ----
+  function computeHistory() {
+    const s = seasonNow();
+    const days = daily(slow).filter((d) => d.datum >= s.start && d.datum <= s.cutoff);
+    const heat = days.filter((d) => d.kg != null);
+    const sum = (a, f) => a.reduce((x, d) => x + f(d), 0);
+    const avg = (a, f) => a.length ? sum(a, f) / a.length : null;
+    const cur = {sezona: s.key, cur: true, dni_s_datami: days.length, vykur_dni: heat.length, vonk_C: avg(heat, (d) => d.vonk),
+      priloz_den: heat.length ? sum(heat, (d) => d.st) / heat.length : null, kotol_C: avg(heat, (d) => d.kotol),
+      teplo_mwh: sum(heat, (d) => d.kwh) / 1000, drevo_t: sum(heat, (d) => d.kg) / 1000};
+    const vonkTd = avg(days.filter((d) => d.vonk != null), (d) => d.vonk);
+
+    // minulé sezóny po rovnaký deň
+    const md = s.cutoff.slice(5);
+    const past = hist.sezony.filter((p) => p.sezona !== s.key);
+    const comp = [];
+    for (const p of past) {
+      const dd = hist.dni[p.sezona];
+      const sy = +p.sezona.slice(0, 4);
+      const cutDate = `${md >= '09' ? sy : sy + 1}-${md}`;
+      const kg = dd.kg.split(','), vo = dd.vonk.split(',');
+      const n = daysBetween(dd.start, cutDate) + 1;
+      let t = 0, hd = 0, vS = 0, vN = 0;
+      for (let i = 0; i < Math.min(n, Math.max(kg.length, vo.length)); i++) {
+        if (kg[i]) { t += +kg[i]; hd++; }
+        if (vo[i]) { vS += +vo[i]; vN++; }
+      }
+      p.td_t = dd.start <= `${sy}-09-01` ? t / 1000 : null;     // 2016/17 nemá jeseň
+      p.td_hd = hd;
+      p.td_vonk = vN ? vS / vN : null;
+      if (p.td_t != null && n > 0 && hd >= 0.7 * heat.length) comp.push(p);
+    }
+    const pAvg = (f) => comp.length ? comp.reduce((a, p) => a + f(p), 0) / comp.length : null;
+    const priemer = pAvg((p) => p.td_t), zostava = Math.max(0, pAvg((p) => p.drevo_t - p.td_t) ?? 0);
+    return {s, days, cur, rows: [...past, cur], comp, priemer, zostava, vonkTd, vonkPast: pAvg((p) => p.td_vonk)};
+  }
+
+  const dm = (iso) => `${+iso.slice(8, 10)}. ${+iso.slice(5, 7)}.`;
+  function renderHistory() {
+    if (histErr && !hist) { $('hLead').textContent = 'Históriu sa nepodarilo načítať (' + histErr + ').'; return; }
+    if (!hist || !slow.length) return;
+    const H_ = computeHistory();
+    window.__hist = H_;
+    const {s, cur, priemer, zostava, comp} = H_;
+    const lead = $('hLead');
+    lead.replaceChildren();
+    const B = (t) => { const b = document.createElement('b'); b.textContent = t; return b; };
+    const T = (t) => document.createTextNode(t);
+    lead.append(T(`Od 1. septembra do ${dm(s.cutoff)} sa podľa modelu spálilo približne `), B(f1(cur.drevo_t) + ' t'), T(' dreva'));
+    if (priemer > 0.05) {
+      const diff = Math.round((cur.drevo_t / priemer - 1) * 100);
+      lead.append(T(Math.abs(diff) < 3 ? ', zhruba rovnako ako ' : `, o `), ...(Math.abs(diff) < 3 ? [] : [B(Math.abs(diff) + ' %'), T(diff > 0 ? ' viac než ' : ' menej než ')]),
+        T(`je priemer ${comp.length} predchádzajúcich sezón za rovnaké obdobie (vonku v priemere ${f1(H_.vonkTd)} °C oproti ${f1(H_.vonkPast)} °C).`));
+    } else lead.append(T('.'));
+    if (zostava >= 0.05) lead.append(T(' Ak bude zvyšok zimy ako tie minulé, treba ešte asi '), B(f1(zostava) + ' t'), T('.'));
+
+    const tiles = $('hTiles'); tiles.replaceChildren();
+    const tile = (lab, val, unitTxt, sub) => {
+      const c = document.createElement('div'); c.className = 'card tile';
+      const l = document.createElement('div'); l.className = 'lab'; l.textContent = lab;
+      const v = document.createElement('div'); v.className = 'val'; v.textContent = val; const u = document.createElement('small'); u.textContent = ' ' + unitTxt; v.appendChild(u);
+      const d = document.createElement('div'); d.className = 'tr'; d.textContent = sub;
+      c.append(l, v, d); tiles.appendChild(c);
+    };
+    tile('Drevo od septembra (odhad)', f1(cur.drevo_t), 't', `${cur.vykur_dni} vykurovacích dní · ${f0(cur.teplo_mwh * 1000)} kWh`);
+    tile(`Minulé sezóny do ${dm(s.cutoff)}`, priemer == null ? '–' : f1(priemer), 't', `priemer ${comp.length} sezón`);
+    tile('Odhad na celú sezónu', f1(cur.drevo_t + zostava), 't', zostava >= 0.05 ? `do konca ešte zhruba ${f1(zostava)} t` : 'sezóna je za nami');
+    const yd = H_.days.length ? H_.days[H_.days.length - 1] : null;
+    tile(`Včera (${yd ? dm(yd.datum) : '–'})`, yd && yd.kg != null ? f0(yd.kg) : '–', 'kg', yd ? `vonku ${f1(yd.vonk)} °C · priloženia ${yd.st}` : '');
+
+    $('seasLegTd').textContent = `od 1. 9. do ${dm(s.cutoff)}`;
+    $('seasNote').textContent = `Odhad spáleného dreva v tonách. Sezóna 2016/17 nemá jesenné dáta (meranie začína v decembri) a ${s.key} ešte prebieha.`;
+    drawDays(H_); drawSeasons(H_); drawMonths(H_); drawTable(H_);
+  }
+
+  // ---- spoločné kreslenie malých grafov s popisom (myš aj prst) ----
+  const hPins = {};
+  function hFrame(box, label) {
+    box.replaceChildren();
+    const W = box.clientWidth || 600, H = box.clientHeight || 260;
+    const svg = el('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': label}, box);
+    return {svg, W, H};
+  }
+  function yAxis(svg, Y, ticks, x0, x1, fmt, right) {
+    for (const v of ticks) {
+      if (!right) el('line', {x1: x0, x2: x1, y1: Y(v), y2: Y(v), stroke: 'var(--line)'}, svg);
+      const tx = el('text', {x: right ? x1 + 6 : x0 - 6, y: Y(v) + 4, 'text-anchor': right ? 'start' : 'end'}, svg); tx.textContent = fmt(v);
+    }
+  }
+  function hInteract(box, svg, m, W, H, n, xAt, linesAt) {
+    const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; box.appendChild(tip);
+    const vline = el('line', {y1: m.t, y2: H - m.b, stroke: 'var(--muted)', 'stroke-dasharray': '3 3', opacity: 0}, svg);
+    const hit = el('rect', {x: m.l, y: m.t, width: Math.max(0, W - m.l - m.r), height: Math.max(0, H - m.t - m.b), fill: 'transparent'}, svg);
+    const idxAt = (px) => { let best = 0; for (let i = 1; i < n; i++) if (Math.abs(xAt(i) - px) < Math.abs(xAt(best) - px)) best = i; return best; };
+    const show = (i, py) => {
+      const x = xAt(i); vline.setAttribute('x1', x); vline.setAttribute('x2', x); vline.setAttribute('opacity', 1);
+      const [head, lines] = linesAt(i);
+      tip.replaceChildren(); const b = document.createElement('b'); b.textContent = head; tip.appendChild(b);
+      for (const [color, text] of lines) { const row = document.createElement('div'); const sw = document.createElement('span'); sw.className = 'sw'; if (color) sw.style.background = color; else sw.style.visibility = 'hidden'; row.append(sw, document.createTextNode(text)); tip.appendChild(row); }
+      tip.hidden = false;
+      const tw = tip.offsetWidth, th = tip.offsetHeight;
+      let left = x + 12; if (left + tw > W) left = x - 12 - tw; if (left < 0) left = 0;
+      tip.style.left = left + 'px'; tip.style.top = Math.max(0, Math.min(H - th, py - th / 2)) + 'px';
+    };
+    const hide = () => { tip.hidden = true; vline.setAttribute('opacity', 0); };
+    const on = (ev) => {
+      const bx = box.getBoundingClientRect(); const px = ev.clientX - bx.left, py = ev.clientY - bx.top; const i = idxAt(px);
+      if (ev.pointerType !== 'mouse') hPins[box.id] = {i, py}; else delete hPins[box.id];
+      show(i, py);
+    };
+    hit.addEventListener('pointerdown', on);
+    hit.addEventListener('pointermove', (ev) => { if (ev.pointerType === 'mouse' || ev.buttons || ev.pressure > 0) on(ev); });
+    hit.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse' && !hPins[box.id]) hide(); });
+    const p = hPins[box.id]; if (p && p.i < n) show(p.i, p.py);
+  }
+  document.addEventListener('pointerdown', (ev) => {
+    for (const id of Object.keys(hPins)) { const b = $(id); if (b && !b.contains(ev.target)) { delete hPins[id]; renderHistory(); return; } }
+  });
+
+  function drawDays(H_) {
+    const box = $('chDays'); const {svg, W, H} = hFrame(box, 'Odhad spáleného dreva za deň a priemerná vonkajšia teplota v tejto sezóne');
+    const {s} = H_; const byDate = new Map(H_.days.map((d) => [d.datum, d]));
+    const n = Math.max(1, daysBetween(s.start, s.cutoff) + 1);
+    const list = Array.from({length: n}, (_, i) => byDate.get(addDays(s.start, i)) || {datum: addDays(s.start, i), vonk: null, kg: null, st: 0});
+    const m = {t: 10, r: 36, b: 24, l: 40};
+    const step = (W - m.l - m.r) / n, X = (i) => m.l + (i + 0.5) * step;
+    const kmax = Math.max(20, ...list.map((d) => d.kg || 0));
+    const kt = niceTicks(0, kmax * 1.05, 5), khi = kt[kt.length - 1] < kmax ? kmax : kt[kt.length - 1];
+    const Y = (v) => H - m.b - v / khi * (H - m.t - m.b);
+    const vs = list.map((d) => d.vonk).filter((v) => v != null);
+    const olo = Math.floor(Math.min(-5, ...vs) / 5) * 5, ohi = Math.ceil(Math.max(15, ...vs) / 5) * 5;
+    const Y2 = (v) => H - m.b - (v - olo) / (ohi - olo) * (H - m.t - m.b);
+    yAxis(svg, Y, kt, m.l, W - m.r, (v) => v + ' kg');
+    yAxis(svg, Y2, niceTicks(olo, ohi, 5), m.l, W - m.r, (v) => v + ' °', true);
+    const bw = Math.max(1, step * 0.8);
+    list.forEach((d, i) => {
+      const day = +d.datum.slice(8, 10);
+      if (day === 1 || (W > 560 && day === 15)) { const tx = el('text', {x: X(i), y: H - 6, 'text-anchor': 'middle'}, svg); tx.textContent = dm(d.datum); el('line', {x1: X(i), x2: X(i), y1: H - m.b, y2: H - m.b + 4, stroke: 'var(--muted)'}, svg); }
+      if (d.kg != null) el('rect', {x: X(i) - bw / 2, width: bw, y: Y(d.kg), height: Y(0) - Y(d.kg), fill: 'var(--c-drevo)', rx: Math.min(2, bw / 3)}, svg);
+    });
+    let dstr = ''; let pen = false;
+    list.forEach((d, i) => { if (d.vonk == null) { pen = false; return; } dstr += (pen ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y2(d.vonk).toFixed(1); pen = true; });
+    el('path', {d: dstr, fill: 'none', stroke: 'var(--c-von)', 'stroke-width': 2, 'stroke-linejoin': 'round'}, svg);
+    hInteract(box, svg, m, W, H, n, X, (i) => {
+      const d = list[i];
+      return [new Date(Date.parse(d.datum + 'T12:00:00Z')).toLocaleDateString('sk-SK', {weekday: 'short', day: 'numeric', month: 'numeric'}),
+        [['var(--c-drevo)', d.kg != null ? `Drevo: ${f0(d.kg)} kg (teplo ${f0(d.kwh)} kWh)` : (d.vonk == null ? 'Bez dát' : 'Bez kúrenia')], [null, `Priloženia: ${d.st ?? 0}`], ['var(--c-von)', `Vonku: ${f1(d.vonk)} °C`]]];
+    });
+  }
+
+  function drawSeasons(H_) {
+    const box = $('chSeasons'); const {svg, W, H} = hFrame(box, 'Odhad spáleného dreva v tonách po sezónach');
+    const rows_ = H_.rows; const n = rows_.length;
+    const m = {t: 10, r: 8, b: 24, l: 38};
+    const step = (W - m.l - m.r) / n, X = (i) => m.l + (i + 0.5) * step;
+    const vmax = Math.max(1, ...rows_.map((r) => Math.max(r.cur ? r.drevo_t : r.drevo_t, r.td_t || 0)));
+    const ticks = niceTicks(0, vmax * 1.05, 5), hi = Math.max(vmax, ticks[ticks.length - 1]);
+    const Y = (v) => H - m.b - v / hi * (H - m.t - m.b);
+    yAxis(svg, Y, ticks, m.l, W - m.r, (v) => v + ' t');
+    const bw = Math.min(26, step * 0.36), short = W < 700;
+    rows_.forEach((r, i) => {
+      const td = r.cur ? r.drevo_t : r.td_t, full = r.cur ? null : r.drevo_t;
+      if (td != null) el('rect', {x: X(i) - bw - 1, width: bw, y: Y(td), height: Y(0) - Y(td), fill: 'var(--c-drevo)', rx: 2}, svg);
+      if (full != null) el('rect', {x: X(i) + 1, width: bw, y: Y(full), height: Y(0) - Y(full), fill: 'var(--c-drevo2)', rx: 2}, svg);
+      if (W < 520 && (n - 1 - i) % 2 === 1) return;   // na úzkej obrazovke každá druhá sezóna
+      const tx = el('text', {x: X(i), y: H - 6, 'text-anchor': 'middle'}, svg); tx.textContent = short ? r.sezona.slice(2) : r.sezona;
+      if (r.cur) tx.setAttribute('style', 'fill:var(--fg);font-weight:600');
+    });
+    hInteract(box, svg, m, W, H, n, X, (i) => {
+      const r = rows_[i], cut = dm(H_.s.cutoff);
+      const td = r.cur ? r.drevo_t : r.td_t;
+      return [r.sezona, [['var(--c-drevo)', td != null ? `Do ${cut}: ${f1(td)} t${r.cur ? ` (vonku ${f1(H_.vonkTd)} °C)` : r.td_vonk != null ? ` (vonku ${f1(r.td_vonk)} °C)` : ''}` : `Do ${cut}: chýbajú dáta`],
+        ['var(--c-drevo2)', r.cur ? 'Celá sezóna: ešte prebieha' : `Celá sezóna: ${f1(r.drevo_t)} t (vonku ${f1(r.vonk_C)} °C)`]]];
+    });
+  }
+
+  function drawMonths(H_) {
+    const box = $('chMonths'); const {svg, W, H} = hFrame(box, 'Priemerná denná spotreba dreva podľa mesiacov v jednotlivých sezónach');
+    const order = ['09', '10', '11', '12', '01', '02', '03', '04', '05'], lab = ['sep', 'okt', 'nov', 'dec', 'jan', 'feb', 'mar', 'apr', 'máj'];
+    const data = new Map();   // sezóna -> mesiac -> kg/deň
+    for (const [sz, mo, hd, kgd] of hist.mesiace) if (hd >= 7) { if (!data.has(sz)) data.set(sz, {}); data.get(sz)[mo] = kgd; }
+    const curM = {};
+    for (const mo of order) { const ds = H_.days.filter((d) => d.datum.slice(5, 7) === mo && d.kg != null); if (ds.length >= 7) curM[mo] = ds.reduce((a, d) => a + d.kg, 0) / ds.length; }
+    data.set(H_.s.key, curM);
+    const seasons = [...hist.sezony.map((p) => p.sezona).filter((x) => x !== H_.s.key), H_.s.key];
+    const cur = H_.s.key, prev = seasons[seasons.length - 2];
+    const m = {t: 10, r: 12, b: 24, l: 46};
+    const step = (W - m.l - m.r) / order.length, X = (i) => m.l + (i + 0.5) * step;
+    const all = [...data.values()].flatMap((o) => Object.values(o));
+    const ticks = niceTicks(0, Math.max(20, ...all) * 1.05, 5), hi = Math.max(...all, ticks[ticks.length - 1]);
+    const Y = (v) => H - m.b - v / hi * (H - m.t - m.b);
+    yAxis(svg, Y, ticks, m.l, W - m.r, (v) => v + ' kg');
+    order.forEach((mo, i) => { const tx = el('text', {x: X(i), y: H - 6, 'text-anchor': 'middle'}, svg); tx.textContent = lab[i]; });
+    const line = (sz, color, w, dots) => {
+      const o = data.get(sz) || {}; let d = '', pen = false;
+      order.forEach((mo, i) => { const v = o[mo]; if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(v).toFixed(1); pen = true; if (dots) el('circle', {cx: X(i), cy: Y(v), r: 3.5, fill: color}, svg); });
+      el('path', {d, fill: 'none', stroke: color, 'stroke-width': w, 'stroke-linejoin': 'round'}, svg);
+    };
+    for (const sz of seasons) if (sz !== cur && sz !== prev) line(sz, 'var(--c-old)', 1.25, false);
+    if (prev) line(prev, 'var(--c-spodna)', 2, true);
+    line(cur, 'var(--c-drevo)', 2.75, true);
+    const leg = $('monLeg'); leg.replaceChildren();
+    for (const [t, c] of [[cur, 'var(--c-drevo)'], [prev, 'var(--c-spodna)'], ['staršie sezóny', 'var(--c-old)']]) { if (!t) continue; const sp = document.createElement('span'); const ii = document.createElement('i'); ii.style.background = c; sp.append(ii, document.createTextNode(t)); leg.appendChild(sp); }
+    hInteract(box, svg, m, W, H, order.length, X, (i) => {
+      const mo = order[i], v = (sz) => (data.get(sz) || {})[mo];
+      const others = seasons.filter((x) => x !== cur && x !== prev).map(v).filter((x) => x != null);
+      const lines = [['var(--c-drevo)', `${cur}: ${v(cur) != null ? f0(v(cur)) + ' kg/deň' : '–'}`]];
+      if (prev) lines.push(['var(--c-spodna)', `${prev}: ${v(prev) != null ? f0(v(prev)) + ' kg/deň' : '–'}`]);
+      if (others.length) lines.push(['var(--c-old)', `staršie: ${f0(Math.min(...others))}–${f0(Math.max(...others))} kg/deň`]);
+      return [lab[i], lines];
+    });
+  }
+
+  function drawTable(H_) {
+    const tb = $('tbSeasons'); tb.replaceChildren();
+    for (const r of H_.rows) {
+      const tr = document.createElement('tr'); if (r.cur) tr.className = 'cur';
+      for (const v of [r.cur ? r.sezona + ' (prebieha)' : r.sezona, f0(r.vykur_dni), f1(r.vonk_C), f1(r.priloz_den), f1(r.kotol_C), f1(r.teplo_mwh), f1(r.drevo_t)]) {
+        const td = document.createElement('td'); td.textContent = v; tr.appendChild(td);
+      }
+      tb.appendChild(tr);
+    }
+  }
+
+  async function startHistory() {
+    try {
+      const [h] = await Promise.all([fetch('data/historia.json', {cache: 'no-cache'}).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }), loadSlowSeason()]);
+      hist = h; histErr = null;
+    } catch (e) { histErr = e.message || String(e); }
+    renderHistory();
+    if (hours > 40) renderChart();
+  }
+  for (const id of ['chDays', 'chSeasons', 'chMonths']) new ResizeObserver(() => renderHistory()).observe($(id));
+  startHistory();
+  setInterval(async () => {
+    try {
+      if (!slow.length) { await startHistory(); return; }
+      if (await refreshSlow()) { renderHistory(); if (hours > 40) renderChart(); }
+    } catch (e) { /* skúsi znova o 10 min */ }
+  }, 10 * 60000);
 
   async function refresh(initial) {
     try {
