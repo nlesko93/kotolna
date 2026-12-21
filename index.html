@@ -2,9 +2,16 @@
 <html lang="sk">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kotolňa – živý prehľad</title>
 <meta name="theme-color" content="#14161a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Kotolňa">
 <style>
   :root {
     --bg: #f4f2ee; --panel: #ffffff; --fg: #1d1f23; --muted: #6b6f76; --line: #e2dfd8;
@@ -20,6 +27,9 @@
   .wrap { max-width: 1100px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
   header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
   h1 { font-size: 22px; font-weight: 600; margin: 0; }
+  .hdr-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .install { border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 9px; padding: 5px 11px; font: inherit; font-size: 13px; cursor: pointer; }
+  .wrap { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); padding-top: max(16px, env(safe-area-inset-top)); }
   .status { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; }
   .dot.live { background: var(--ok); box-shadow: 0 0 0 0 rgba(47,158,107,.5); animation: pulse 2s infinite; }
@@ -103,7 +113,10 @@
 <div class="wrap">
   <header>
     <h1>Kotolňa – živý prehľad</h1>
-    <div class="status"><span class="dot" id="dot"></span><span id="statusText">Načítavam…</span></div>
+    <div class="hdr-right">
+      <button id="installBtn" class="install" hidden>Nainštalovať</button>
+      <div class="status"><span class="dot" id="dot"></span><span id="statusText">Načítavam…</span></div>
+    </div>
   </header>
 
   <section class="card schema">
@@ -929,6 +942,15 @@
   setInterval(renderStatus, 5000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(rows.length === 0); });
 })();
+</script>
+<script>
+// inštalácia ako aplikácia (PWA)
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+let installEvt = null;
+const installBtn = document.getElementById('installBtn');
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; installBtn.hidden = false; });
+installBtn.addEventListener('click', async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; installBtn.hidden = true; });
+window.addEventListener('appinstalled', () => { installBtn.hidden = true; });
 </script>
 </body>
 </html>

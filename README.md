@@ -32,3 +32,12 @@ teploty priamo z verejného ThingSpeak kanála
 - **Poloha ventilu** sa berie z poľa field6. Keď chýba, odhaduje sa z toho, ako sa menia teploty.
 
 Všetko je v jednom súbore `index.html`, bez servera a bez knižníc.
+
+## Aplikácia v mobile (PWA)
+
+Stránka sa dá nainštalovať ako aplikácia:
+
+- **Android (Chrome):** tlačidlo *Nainštalovať* v hlavičke stránky, alebo menu ⋮ → *Pridať na plochu / Inštalovať aplikáciu*.
+- **iPhone (Safari):** tlačidlo Zdieľať → *Pridať na plochu*.
+
+Aplikácia sa otvorí aj bez siete (posledná uložená verzia stránky), živé dáta z ThingSpeaku sa však načítajú až so sieťou.
