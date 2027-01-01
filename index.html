@@ -280,7 +280,7 @@
 
   <details class="card">
     <summary>Ako sa počíta teplo a drevo</summary>
-    <p>Nádrž (800 l, výška 170 cm) má dve elektronické čidlá, na 105 a 30 cm. Rozloženie teploty po výške je podľa odpočtov troch analógových teplomerov z 20. 12. 2026 – 1. 1. 2027: nad 105 cm má nádrž teplotu ako horné čidlo a hlavný prechod medzi teplou a studenou vodou je medzi 30 a 80 cm. Z toho, ako rýchlo nádrž stráca energiu, keď sa dom kúri len z nej, sa odhadla tepelná strata domu 0,29 kW/K (podľa sezóny 0,27–0,33); naprieč rokmi sa takmer nemenila.</p>
+    <p>Nádrž (800 l, výška 170 cm) má dve elektronické čidlá, na 105 a 30 cm. Hore je horúca voda, dole chladná spiatočka a medzi nimi prechod, ktorý sa pri nabíjaní posúva dole a pri vybíjaní hore. Jeho tvar je zo siedmich odpočtov analógových teplomerov (20. 12. 2026 – 1. 1. 2027). Keď prechod nie je pri čidlách, energia sa dopočítava z potreby domu a výkonu kotla, preto je takmer plná a takmer prázdna nádrž menej presná. Tepelná strata domu je 0,29 kW/K: z 98 vybíjaní od roku 2016 vieme, ako dlho trvá, kým prechod prejde od spodného čidla k strednému. Podľa sezóny vychádza 0,20 až 0,35.</p>
     <ul>
       <li>Teplo za deň = 0,29 kW/K × (20 °C − priemerná vonkajšia teplota) × 24 h.</li>
       <li>Drevo = teplo / (4,0 kWh/kg × účinnosť kotla 75 %).</li>
@@ -293,7 +293,7 @@
 
   <footer>
     Dáta: ThingSpeak kanál <a href="https://thingspeak.mathworks.com/channels/66456" target="_blank" rel="noopener">66456 (okamžité)</a>, obnova každých 20 s.
-    Energia nádrže = 800 l (výška 170 cm), teplotný profil z dvoch čidiel podľa odpočtov analógových teplomerov (nad 105 cm ako „stredná“, na 80 cm spodná + 83 % rozdielu, pri dne chladnejšie než „spodná“), počítané od 30 °C.
+    Energia nádrže = 800 l (výška 170 cm), podľa polohy prechodu medzi horúcou a chladnou vodou z dvoch čidiel a odpočtov analógových teplomerov, počítané od 30 °C.
     Výdrž = energia / (0,29 kW/K × (20 °C − vonku)). História a drevo: polhodinový kanál <a href="https://thingspeak.mathworks.com/channels/163879" target="_blank" rel="noopener">163879</a>.
   </footer>
 </div>
@@ -305,16 +305,42 @@
   const API = `https://api.thingspeak.com/channels/${CHANNEL}/feeds.json`;
   const POLL_MS = 20000;
   const MAX_POINTS = 8000;              // ThingSpeak vráti najviac 8000 záznamov (~40 h)
-  // Nádrž 800 l, 170 cm. Teploty po výške podľa 6 odpočtov analógových teplomerov (20. 12. 2026 – 1. 1. 2027):
-  // nad 105 cm ako DS „stredná“, 80 cm = spodná + 0,83·(stredná − spodná), 30 cm = DS „spodná“, 10 cm = tankBottom().
-  // Energia = integrál po výške od 30 °C. Pri odpočtoch sedí na ±1,3 kWh.
-  const TANK_H = 170, MID_F = 0.83;
-  const TANK_K = 800 / TANK_H * 1.163 / 1000;   // kWh/(K·cm)
-  // dno: odmerané pri spodnej 30–56 °C; nad 56 °C je predpoklad, že sa pri plnej nádrži (85 °C) vyrovná
-  const tankBottom = (b) => b <= 28 ? b : b <= 56 ? 18.34 + 0.3453 * b : Math.min(b, 37.68 + (b - 56) * (85 - 37.68) / 29);
-  const tankMid = (m, b) => b + MID_F * (m - b);
-  const tankKwh = (m, b) => TANK_K * ((TANK_H - 92.5) * m + 37.5 * tankMid(m, b) + 35 * b + 20 * tankBottom(b) - TANK_H * T_REF);
-  const tankKw = (m, b, sm, sb) => (tankKwh(m + sm * 0.05, b + sb * 0.05) - tankKwh(m - sm * 0.05, b - sb * 0.05)) / 0.1;   // °C/h → kW
+  // ---- energia nádrže 800 l, 170 cm ----
+  // V nádrži je hore horúca voda (~80 °C), dole spiatočka (~31 °C) a medzi nimi prechod, ktorý sa pri nabíjaní posúva dole
+  // a pri vybíjaní hore. Tvar prechodu je zo 7 odpočtov analógových teplomerov (20. 12. 2026 – 1. 1. 2027).
+  // Keď je „stredná“ (105 cm) 40–78 °C, poloha prechodu sa vypočíta z nej. Mimo toho čidlá prechod nevidia: energia sa
+  // dopočítava z potreby domu a výkonu kotla a drží sa v medziach, ktoré čidlá pripúšťajú.
+  const TANK_H = 170, TANK_K = 800 / TANK_H * 1.163 / 1000;   // cm, kWh/(K·cm)
+  const T_COLD = 31, T_HOT = 80.5, MIX_W = 13, P_BOILER = 13;   // °C, °C, cm (šírka prechodu), kW (kotol do systému)
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const softplus = (x) => x > 30 ? x : Math.log(1 + Math.exp(x));
+  const tankBottom = (b) => b <= 56 ? Math.min(b, 30) : 30 + (b - 56) * 55 / 29;      // pri dne (10 cm)
+  const frontKwh = (h, hot, b) => TANK_K * (20 * tankBottom(b) + 10 * b + 140 * T_COLD - TANK_H * T_REF
+    + (hot - T_COLD) * MIX_W * (softplus((TANK_H - h) / MIX_W) - softplus((30 - h) / MIX_W)));
+  const frontOf = (m) => { const f = clamp((m - T_COLD) / (T_HOT - T_COLD), 0.001, 0.999); return 105 - MIX_W * Math.log(f / (1 - f)); };
+  function tankBounds(m, b) {   // najmenej a najviac kWh, ktoré zodpovedajú čidlám
+    if (m < 40) return [TANK_K * (20 * tankBottom(b) + 10 * b + 140 * m - TANK_H * T_REF), frontKwh(frontOf(40), T_HOT, b)].sort((p, q) => p - q);
+    if (m < 78) { const e = frontKwh(frontOf(m), T_HOT, b); return [e, e]; }
+    const hot = T_HOT + (Math.max(m, T_HOT) - T_HOT) * clamp((b - 56) / 15, 0, 1);
+    const w = clamp((b - 33) / 17, 0, 1), deep = 53 - 9 * w - 29 * clamp((b - 56) / 24, 0, 1);
+    return [frontKwh(frontOf(78) + (deep - frontOf(78)) * w, hot, b), frontKwh(deep, hot, b)];
+  }
+  function tankTrack(list) {    // priebeh energie [{t, e}] po minútach
+    const out = []; let e = null, pt = 0;
+    for (const r of list) {
+      const t = r.t.getTime();
+      if (!(r.m > 0 && r.b > 0 && r.k > 0) || t - pt < 60000) continue;
+      const [lo, hi] = tankBounds(r.m, r.b), dt = (t - pt) / 3600000;
+      if (e == null || dt > 2) e = (lo + hi) / 2;
+      else { const need = r.v === 0 || r.o == null ? 0 : UA * Math.max(0, T_IN - r.o); e += (r.k >= 76 ? P_BOILER - need : -need) * dt; }
+      e = clamp(e, lo, hi); pt = t; out.push({t, e});
+    }
+    return out;
+  }
+  function tankTempAt(cm, e, b) {   // teplota vo výške cm pri energii e
+    let a = -60, z = 260; for (let n = 0; n < 30; n++) { const h = (a + z) / 2; if (frontKwh(h, T_HOT, b) > e) a = h; else z = h; }
+    return T_COLD + (T_HOT - T_COLD) / (1 + Math.exp(-(cm - a) / MIX_W));
+  }
   const T_REF = 30, T_MAX = 85, UA = 0.29, T_IN = 20;
   const LADOMAT_T = 75;   // Ladomat púšťa vodu z kotla do systému až nad touto teplotou
 
@@ -410,20 +436,21 @@
   function renderNow() {
     const x = rows[rows.length - 1];
     if (!x) return;
-    const sk = slope('k'), sm = slope('m'), sb = slope('b');
+    const sk = slope('k');
 
     // energia nádrže
-    const e = tankKwh(x.m, x.b);
-    const emax = tankKwh(T_MAX, T_MAX);
+    const tr = tankTrack(rows), now = tr[tr.length - 1];
+    const e = now ? now.e : 0;
+    const emax = TANK_K * TANK_H * (T_MAX - T_REF);
+    const ago = now ? tr.find((q) => now.t - q.t <= 20 * 60000) : null;   // stav pred 20 min
     const pct = Math.max(0, Math.min(100, e / emax * 100));
     const load = UA * Math.max(0.5, T_IN - x.o);
 
     // stavy (odhad)
     const boilerHot = x.k >= 60;
     const burning = sk != null && (sk > 1.5 || (x.k >= 74 && sk > -2));
-    const charging = sm != null && sm > 1.5;
-    const discharging = sm != null && sm < -1.5;
-    const pTank = (sm != null && sb != null) ? tankKw(x.m, x.b, sm, sb) : 0;   // kW, + nabíja / − vybíja
+    const pTank = ago && now.t - ago.t >= 5 * 60000 ? (now.e - ago.e) / ((now.t - ago.t) / 3600000) : 0;   // kW, + nabíja / − vybíja
+    const charging = pTank > 1, discharging = pTank < -1;
     const pumpOn = burning || x.k >= 60;                      // čerpadlo Ladomatu beží
     const ladomat = pumpOn && x.k >= LADOMAT_T - 1;           // Ladomat otvoril: kotol dodáva teplo do systému
     const ladoLoop = pumpOn && !ladomat;                      // pod 75 °C obieha voda len cez kotol a Ladomat
@@ -445,9 +472,9 @@
     $('sKotolState').textContent = ladoLoop && burning ? 'nahrieva sa' : burning ? 'horí' : boilerHot ? 'chladne' : 'vyhasnutý';
     $('flame').setAttribute('opacity', burning ? 1 : 0);
 
-    $('tg0').setAttribute('stop-color', tempColor(x.m));
+    $('tg0').setAttribute('stop-color', tempColor(Math.max(x.m, tankTempAt(TANK_H, e, x.b))));
     $('tg1').setAttribute('stop-color', tempColor(x.m));
-    $('tg2').setAttribute('stop-color', tempColor(tankMid(x.m, x.b)));
+    $('tg2').setAttribute('stop-color', tempColor(tankTempAt(80, e, x.b)));
     $('tg3').setAttribute('stop-color', tempColor(x.b));
     $('tg4').setAttribute('stop-color', tempColor(tankBottom(x.b)));
     $('bg0').setAttribute('stop-color', tempColor(x.k));
