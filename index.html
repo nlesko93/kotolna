@@ -286,7 +286,7 @@
       <li>Drevo = teplo / (4,0 kWh/kg × účinnosť kotla 75 %).</li>
       <li>Vykurovací deň: aspoň 18 hodín záznamov a kotol v priemere nad 45 °C alebo aspoň jedno priloženie.</li>
       <li>Priloženie: teplota kotla stúpne aspoň o 3 °C medzi dvoma polhodinovými záznamami, keď bol pod 78 °C; nárasty do 90 minút od seba sú jedno priloženie. Takto sa rátajú staršie dni a časť priložení chýba.</li>
-      <li>Priloženia za posledných 40 hodín a za včerajšok sú presnejšie, z údajov každých 19 sekúnd: kotol prestane chladnúť a za 6 minút stúpne aspoň o 1,5 °C. Zosunutie dreva môže vyzerať rovnako.</li>
+      <li>Priloženia za posledných 40 hodín a za včerajšok sú presnejšie, z údajov každých 19 sekúnd: kotol prestane chladnúť za 6 minút stúpne aspoň o 1,5 °C a po 22 minútach je stále aspoň o 1 °C teplejší. Krátke vzplanutia, napríklad pri otvorení dvierok, sa tak nerátajú.</li>
     </ul>
     <p>Je to odhad. Neráta s teplom, ktoré odovzdá sám kotol a potrubie, ani s presnou výhrevnosťou dreva. Keď poznáte, koľko dreva sa naozaj spálilo za niektorú sezónu, dá sa model doladiť. Uzavreté sezóny sú v súbore <a href="data/historia.json">data/historia.json</a>, bežiaca sa ráta priamo z kanála 163879.</p>
   </details>
@@ -392,9 +392,10 @@
 
   // ---- priloženia z rýchlych dát ----
   // Kotol prestane chladnúť (za predošlých 15 min nestúpol o viac než 0,3 °C) a za 6 minút stúpne aspoň o 1,5 °C.
-  // Najviac jedno priloženie za 30 minút. Overené 1. 1. 2027: 3 z 3 priložení, nič navyše.
-  const ST_WIN = 6, ST_RISE = 1.5, ST_FLAT = 0.3, ST_BEFORE = 15, ST_MERGE = 30;   // min, °C, °C, min, min
-  let stokes = [];          // [{t: ms, k: °C}] za obdobie, ktoré pokrýva `rows`
+  // Najviac jedno priloženie za 30 minút. Po 22 minútach musí byť kotol stále aspoň o 1 °C teplejší, inak to bolo len
+  // krátke vzplanutie (1. 1. 2027 o 13:58, pri otvorení dvierok či prehrabnutí). Kým sa to nevie, má udalosť sure = false.
+  const ST_WIN = 6, ST_RISE = 1.5, ST_FLAT = 0.3, ST_BEFORE = 15, ST_MERGE = 30, ST_HOLD = 22, ST_KEEP = 1;   // min, °C, °C, min, min, min, °C
+  let stokes = [], pending = null;          // [{t: ms, k: °C, sure}] za obdobie, ktoré pokrýva `rows`
   function detectStokes(list) {
     const bins = new Map();
     for (const r of list) {
@@ -404,11 +405,16 @@
     }
     for (const [q, a] of bins) bins.set(q, a.sort((x, y) => x - y)[a.length >> 1]);
     const at = (q) => { for (const d of [0, 1, -1, 2, -2]) { const v = bins.get(q + d); if (v != null) return v; } return null; };
+    const keys = [...bins.keys()].sort((a, b) => a - b), lastQ = keys[keys.length - 1];
     const out = []; let last = -Infinity;
-    for (const q of [...bins.keys()].sort((a, b) => a - b)) {
+    for (const q of keys) {
       if (q - last <= ST_MERGE) continue;
       const a = at(q - ST_WIN), b = at(q - ST_WIN - ST_BEFORE);
-      if (a != null && b != null && bins.get(q) - a >= ST_RISE && a - b <= ST_FLAT) { out.push({t: (q - ST_WIN) * 60000, k: a}); last = q; }
+      if (a != null && b != null && bins.get(q) - a >= ST_RISE && a - b <= ST_FLAT) {
+        const h = at(q - ST_WIN + ST_HOLD);
+        last = q;
+        if (h == null ? lastQ - (q - ST_WIN) < ST_HOLD + 3 : h - a >= ST_KEEP) out.push({t: (q - ST_WIN) * 60000, k: a, sure: h != null});
+      }
     }
     return out;
   }
@@ -524,6 +530,7 @@
       $('stPril').textContent = dayFmt.format(lastSt.t) === today ? `o ${hhmm}` : `${dSt.getDate()}. ${dSt.getMonth() + 1}. o ${hhmm}`;
       $('stPrilD').textContent = `pred ${ageH < 1 ? f0(ageH * 60) + ' min' : f1(ageH) + ' h'} · dnes ${nToday}× (z teploty kotla)`;
     } else { $('stPril').textContent = '–'; $('stPrilD').textContent = 'za posledných 40 h nič'; }
+    if (pending) $('stPrilD').textContent += ` · možno znova o ${new Date(pending.t).toLocaleTimeString('sk-SK', {hour: '2-digit', minute: '2-digit'})}, overuje sa`;
 
     // dlaždice
     const tiles = $('tiles');
@@ -759,7 +766,7 @@
   // ---- včerajšie priloženia z rýchleho kanála (výsledok sa v prehliadači uloží, sťahuje sa raz za deň) ----
   let ydStokes = null;      // {datum, n}
   async function loadYesterdayStokes() {
-    const datum = dayFmt.format(Date.now() - 864e5), key = 'kotolna-pril-' + datum;
+    const datum = dayFmt.format(Date.now() - 864e5), key = 'kotolna-pril2-' + datum;
     if (ydStokes && ydStokes.datum === datum) return;
     try { const c = localStorage.getItem(key); if (c != null) { ydStokes = {datum, n: +c}; return; } } catch (e) { /* bez úložiska */ }
     const a = Date.parse(datum + 'T00:00:00Z') - 3 * 3600e3;
@@ -768,7 +775,7 @@
     const list = ((await r.json()).feeds || []).map(parse).filter((x) => !isNaN(x.t));
     if (list.length < 1000) return;      // priveľký výpadok, ostane počet z polhodinových dát
     ydStokes = {datum, n: detectStokes(list).filter((q) => dayFmt.format(q.t) === datum).length};
-    try { for (const k of Object.keys(localStorage)) if (k.startsWith('kotolna-pril-')) localStorage.removeItem(k); localStorage.setItem(key, ydStokes.n); } catch (e) { /* bez úložiska */ }
+    try { for (const k of Object.keys(localStorage)) if (k.startsWith('kotolna-pril')) localStorage.removeItem(k); localStorage.setItem(key, ydStokes.n); } catch (e) { /* bez úložiska */ }
   }
 
   // ---- výpočet sezón ----
@@ -1019,7 +1026,8 @@
     try {
       merge(await load(initial ? MAX_POINTS : 10));
       lastError = null;
-      stokes = detectStokes(rows);
+      const found = detectStokes(rows);
+      stokes = found.filter((q) => q.sure); pending = found.find((q) => !q.sure) || null;
       renderNow(); renderChart();
     } catch (e) {
       lastError = e.message || String(e);
