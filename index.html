@@ -46,7 +46,7 @@
   .tile .val small { font-size: 15px; font-weight: 500; color: var(--muted); }
   .tile .tr { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
-  .states { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+  .states { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
   .state .k { font-size: 12.5px; color: var(--muted); }
   .state .v { font-size: 17px; font-weight: 600; }
   .state .d { font-size: 12.5px; color: var(--muted); }
@@ -221,6 +221,7 @@
 
   <section class="states">
     <div class="card state"><div class="k">Kotol</div><div class="v" id="stKotol">–</div><div class="d" id="stKotolD"></div></div>
+    <div class="card state"><div class="k">Naposledy priložené</div><div class="v" id="stPril">–</div><div class="d" id="stPrilD"></div></div>
     <div class="card state"><div class="k">Nádrž</div><div class="v" id="stNadrz">–</div><div class="d" id="stNadrzD"></div></div>
     <div class="card state"><div class="k" id="stVentilK">Ventil ESBE (odhad)</div><div class="v" id="stVentil">–</div><div class="d" id="stVentilD"></div></div>
     <div class="card state"><div class="k">Nádrž vydrží pri súčasnom počasí (odhad)</div><div class="v" id="stVydrz">–</div><div class="d" id="stVydrzD"></div></div>
@@ -270,7 +271,7 @@
 
   <section class="card">
     <h2>Sezóny v číslach</h2>
-    <p class="note" style="margin:0 0 6px">Priemery za vykurovacie dni (september – máj). Bežiaca sezóna je zatiaľ len po včerajšok.</p>
+    <p class="note" style="margin:0 0 6px">Priemery za vykurovacie dni (september – máj). Bežiaca sezóna je zatiaľ len po včerajšok. Priloženia sú z polhodinových záznamov, ktoré časť priložení nezachytia, skutočný počet je vyšší.</p>
     <div class="tbl"><table>
       <thead><tr><th>Sezóna</th><th>Vykur. dni</th><th>Vonku °C</th><th>Priloženia/deň</th><th>Kotol °C</th><th>Teplo MWh</th><th>Drevo t</th></tr></thead>
       <tbody id="tbSeasons"></tbody>
@@ -284,7 +285,8 @@
       <li>Teplo za deň = 0,29 kW/K × (20 °C − priemerná vonkajšia teplota) × 24 h.</li>
       <li>Drevo = teplo / (4,0 kWh/kg × účinnosť kotla 75 %).</li>
       <li>Vykurovací deň: aspoň 18 hodín záznamov a kotol v priemere nad 45 °C alebo aspoň jedno priloženie.</li>
-      <li>Priloženie: teplota kotla stúpne aspoň o 3 °C medzi dvoma polhodinovými záznamami, keď bol pod 78 °C; nárasty do 90 minút od seba sú jedno priloženie.</li>
+      <li>Priloženie: teplota kotla stúpne aspoň o 3 °C medzi dvoma polhodinovými záznamami, keď bol pod 78 °C; nárasty do 90 minút od seba sú jedno priloženie. Takto sa rátajú staršie dni a časť priložení chýba.</li>
+      <li>Priloženia za posledných 40 hodín a za včerajšok sú presnejšie, z údajov každých 19 sekúnd: kotol prestane chladnúť a za 6 minút stúpne aspoň o 1,5 °C. Zosunutie dreva môže vyzerať rovnako.</li>
     </ul>
     <p>Je to odhad. Neráta s teplom, ktoré odovzdá sám kotol a potrubie, ani s presnou výhrevnosťou dreva. Keď poznáte, koľko dreva sa naozaj spálilo za niektorú sezónu, dá sa model doladiť. Uzavreté sezóny sú v súbore <a href="data/historia.json">data/historia.json</a>, bežiaca sa ráta priamo z kanála 163879.</p>
   </details>
@@ -356,6 +358,29 @@
     let num_ = 0, den = 0;
     for (let i = 0; i < xs.length; i++) { num_ += (xs[i] - mx) * (ys[i] - my); den += (xs[i] - mx) ** 2; }
     return den ? num_ / den : null;
+  }
+
+  // ---- priloženia z rýchlych dát ----
+  // Kotol prestane chladnúť (za predošlých 15 min nestúpol o viac než 0,3 °C) a za 6 minút stúpne aspoň o 1,5 °C.
+  // Najviac jedno priloženie za 30 minút. Overené 1. 1. 2027: 3 z 3 priložení, nič navyše.
+  const ST_WIN = 6, ST_RISE = 1.5, ST_FLAT = 0.3, ST_BEFORE = 15, ST_MERGE = 30;   // min, °C, °C, min, min
+  let stokes = [];          // [{t: ms, k: °C}] za obdobie, ktoré pokrýva `rows`
+  function detectStokes(list) {
+    const bins = new Map();
+    for (const r of list) {
+      if (r.k == null || r.k < 5 || r.k > 115) continue;
+      const q = Math.floor(r.t.getTime() / 60000);
+      const a = bins.get(q); if (a) a.push(r.k); else bins.set(q, [r.k]);
+    }
+    for (const [q, a] of bins) bins.set(q, a.sort((x, y) => x - y)[a.length >> 1]);
+    const at = (q) => { for (const d of [0, 1, -1, 2, -2]) { const v = bins.get(q + d); if (v != null) return v; } return null; };
+    const out = []; let last = -Infinity;
+    for (const q of [...bins.keys()].sort((a, b) => a - b)) {
+      if (q - last <= ST_MERGE) continue;
+      const a = at(q - ST_WIN), b = at(q - ST_WIN - ST_BEFORE);
+      if (a != null && b != null && bins.get(q) - a >= ST_RISE && a - b <= ST_FLAT) { out.push({t: (q - ST_WIN) * 60000, k: a}); last = q; }
+    }
+    return out;
   }
 
   // farba podľa teploty: 20 °C modrá → 50 °C žltá → 85 °C červená
@@ -460,6 +485,16 @@
     $('stVydrz').textContent = e <= 1 ? 'Nádrž je vybitá' : `≈ ${hoursLeft < 10 ? f1(hoursLeft) : f0(hoursLeft)} h`;
     $('stVydrzD').textContent = `dom potrebuje ≈ ${f1(load)} kW pri ${f1(x.o)} °C vonku`;
 
+    // naposledy priložené
+    const lastSt = stokes[stokes.length - 1];
+    if (lastSt) {
+      const today = dayFmt.format(x.t), dSt = new Date(lastSt.t), ageH = (x.t.getTime() - lastSt.t) / 3600000;
+      const hhmm = dSt.toLocaleTimeString('sk-SK', {hour: '2-digit', minute: '2-digit'});
+      const nToday = stokes.filter((q) => dayFmt.format(q.t) === today).length;
+      $('stPril').textContent = dayFmt.format(lastSt.t) === today ? `o ${hhmm}` : `${dSt.getDate()}. ${dSt.getMonth() + 1}. o ${hhmm}`;
+      $('stPrilD').textContent = `pred ${ageH < 1 ? f0(ageH * 60) + ' min' : f1(ageH) + ' h'} · dnes ${nToday}× (z teploty kotla)`;
+    } else { $('stPril').textContent = '–'; $('stPrilD').textContent = 'za posledných 40 h nič'; }
+
     // dlaždice
     const tiles = $('tiles');
     tiles.replaceChildren();
@@ -506,7 +541,7 @@
     chartEl.replaceChildren();
     const longRange = hours > 40;   // 3 a 7 dní z polhodinového kanála
     const src = longRange ? slow : rows;
-    $('chartNote').textContent = longRange ? (slow.length ? 'Polhodinové záznamy. Krátke čiarky pri hornom okraji označujú priloženie do kotla.' : 'Načítavam polhodinové dáta…') : '';
+    $('chartNote').textContent = longRange ? (slow.length ? 'Polhodinové záznamy. Krátke čiarky pri hornom okraji označujú priloženie do kotla. Pri dňoch starších než asi 40 hodín časť priložení chýba.' : 'Načítavam polhodinové dáta…') : 'Krátke čiarky pri hornom okraji označujú priloženie do kotla, určené z teploty kotla.';
     if (!src.length) return;
     const end = src[src.length - 1].t.getTime(), start = end - hours * 3600000;
     let data = src.filter((r) => r.t.getTime() >= start);
@@ -546,7 +581,10 @@
       }
       el('path', {d: dstr, fill: 'none', stroke: s.color, 'stroke-width': s.key === 'k' || s.key === 'm' ? 2 : 1.5, 'stroke-linejoin': 'round', ...(s.dash ? {'stroke-dasharray': '6 4'} : {})}, svg);
     }
-    if (longRange) for (const r of data) if (r.stoke) el('line', {x1: X(r.t.getTime()), x2: X(r.t.getTime()), y1: m.t, y2: m.t + 12, stroke: 'var(--fg)', 'stroke-width': 2, opacity: .55}, svg);
+    // priloženia: z rýchlych dát, pred ich začiatkom z polhodinových
+    const fastFrom = rows.length ? rows[0].t.getTime() : Infinity;
+    const marks = [...(longRange ? slow.filter((r) => r.stoke && r.t.getTime() < fastFrom).map((r) => r.t.getTime()) : []), ...stokes.map((q) => q.t)].filter((t) => t >= start && t <= end);
+    for (const t of marks) el('line', {x1: X(t), x2: X(t), y1: m.t, y2: m.t + 12, stroke: 'var(--fg)', 'stroke-width': 2, opacity: .55}, svg);
     const vline = el('line', {y1: m.t, y2: H - m.b, stroke: 'var(--muted)', 'stroke-dasharray': '3 3', opacity: 0}, svg);
     const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; chartEl.appendChild(tip);
     const hit = el('rect', {x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: 'transparent'}, svg);
@@ -563,7 +601,9 @@
         dots[i].setAttribute('cx', x); dots[i].setAttribute('cy', Y(v)); dots[i].setAttribute('opacity', 1);
       });
       tip.replaceChildren();
-      const b = document.createElement('b'); b.textContent = r.t.toLocaleString('sk-SK', {day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit'}) + (longRange && r.stoke ? ' · priloženie' : ''); tip.appendChild(b);
+      const b = document.createElement('b'); b.textContent = r.t.toLocaleString('sk-SK', {day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit'}) ; tip.appendChild(b);
+      const mk = marks.find((q) => Math.abs(X(q) - x) <= 6);
+      if (mk != null) b.textContent += ` · priloženie ${new Date(mk).toLocaleTimeString('sk-SK', {hour: '2-digit', minute: '2-digit'})}`;
       for (const sr of SERIES) {
         const row = document.createElement('div'); const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = sr.color;
         row.append(sw, document.createTextNode(`${sr.label}: ${sr.key === 'v' ? f0(r.v) : f1(r[sr.key])} ${unit(sr)}`)); tip.appendChild(row);
@@ -686,6 +726,21 @@
     return added;
   }
 
+  // ---- včerajšie priloženia z rýchleho kanála (výsledok sa v prehliadači uloží, sťahuje sa raz za deň) ----
+  let ydStokes = null;      // {datum, n}
+  async function loadYesterdayStokes() {
+    const datum = dayFmt.format(Date.now() - 864e5), key = 'kotolna-pril-' + datum;
+    if (ydStokes && ydStokes.datum === datum) return;
+    try { const c = localStorage.getItem(key); if (c != null) { ydStokes = {datum, n: +c}; return; } } catch (e) { /* bez úložiska */ }
+    const a = Date.parse(datum + 'T00:00:00Z') - 3 * 3600e3;
+    const r = await fetch(`${API}?start=${tsParam(a)}&end=${tsParam(a + 27.5 * 3600e3)}&results=8000`, {cache: 'no-store'});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const list = ((await r.json()).feeds || []).map(parse).filter((x) => !isNaN(x.t));
+    if (list.length < 1000) return;      // priveľký výpadok, ostane počet z polhodinových dát
+    ydStokes = {datum, n: detectStokes(list).filter((q) => dayFmt.format(q.t) === datum).length};
+    try { for (const k of Object.keys(localStorage)) if (k.startsWith('kotolna-pril-')) localStorage.removeItem(k); localStorage.setItem(key, ydStokes.n); } catch (e) { /* bez úložiska */ }
+  }
+
   // ---- výpočet sezón ----
   function computeHistory() {
     const s = seasonNow();
@@ -753,8 +808,9 @@
     tile('Drevo od septembra (odhad)', f1(cur.drevo_t), 't', `${cur.vykur_dni} vykurovacích dní · ${f0(cur.teplo_mwh * 1000)} kWh`);
     tile(`Minulé sezóny do ${dm(s.cutoff)}`, priemer == null ? '–' : f1(priemer), 't', `priemer ${comp.length} sezón`);
     tile('Odhad na celú sezónu', f1(cur.drevo_t + zostava), 't', zostava >= 0.05 ? `do konca ešte zhruba ${f1(zostava)} t` : 'sezóna je za nami');
+    const ydN = (d) => ydStokes && ydStokes.datum === d.datum ? ydStokes.n : `aspoň ${d.st}`;
     const yd = H_.days.length ? H_.days[H_.days.length - 1] : null;
-    tile(`Včera (${yd ? dm(yd.datum) : '–'})`, yd && yd.kg != null ? f0(yd.kg) : '–', 'kg', yd ? `vonku ${f1(yd.vonk)} °C · priloženia ${yd.st}` : '');
+    tile(`Včera (${yd ? dm(yd.datum) : '–'})`, yd && yd.kg != null ? f0(yd.kg) : '–', 'kg', yd ? `vonku ${f1(yd.vonk)} °C · priloženia ${ydN(yd)}` : '');
 
     $('seasLegTd').textContent = `od 1. 9. do ${dm(s.cutoff)}`;
     $('seasNote').textContent = `Odhad spáleného dreva v tonách. Sezóna 2016/17 nemá jesenné dáta (meranie začína v decembri) a ${s.key} ešte prebieha.`;
@@ -832,7 +888,7 @@
     hInteract(box, svg, m, W, H, n, X, (i) => {
       const d = list[i];
       return [new Date(Date.parse(d.datum + 'T12:00:00Z')).toLocaleDateString('sk-SK', {weekday: 'short', day: 'numeric', month: 'numeric'}),
-        [['var(--c-drevo)', d.kg != null ? `Drevo: ${f0(d.kg)} kg (teplo ${f0(d.kwh)} kWh)` : (d.vonk == null ? 'Bez dát' : 'Bez kúrenia')], [null, `Priloženia: ${d.st ?? 0}`], ['var(--c-von)', `Vonku: ${f1(d.vonk)} °C`]]];
+        [['var(--c-drevo)', d.kg != null ? `Drevo: ${f0(d.kg)} kg (teplo ${f0(d.kwh)} kWh)` : (d.vonk == null ? 'Bez dát' : 'Bez kúrenia')], [null, `Priloženia: ${ydStokes && ydStokes.datum === d.datum ? ydStokes.n : d.st ? 'aspoň ' + d.st : 0}`], ['var(--c-von)', `Vonku: ${f1(d.vonk)} °C`]]];
     });
   }
 
@@ -917,12 +973,14 @@
     } catch (e) { histErr = e.message || String(e); }
     renderHistory();
     if (hours > 40) renderChart();
+    try { await loadYesterdayStokes(); renderHistory(); } catch (e) { /* ostane počet z polhodinových dát */ }
   }
   for (const id of ['chDays', 'chSeasons', 'chMonths']) new ResizeObserver(() => renderHistory()).observe($(id));
   startHistory();
   setInterval(async () => {
     try {
       if (!slow.length) { await startHistory(); return; }
+      await loadYesterdayStokes().catch(() => {});
       if (await refreshSlow()) { renderHistory(); if (hours > 40) renderChart(); }
     } catch (e) { /* skúsi znova o 10 min */ }
   }, 10 * 60000);
@@ -931,6 +989,7 @@
     try {
       merge(await load(initial ? MAX_POINTS : 10));
       lastError = null;
+      stokes = detectStokes(rows);
       renderNow(); renderChart();
     } catch (e) {
       lastError = e.message || String(e);
