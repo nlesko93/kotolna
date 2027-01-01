@@ -27,11 +27,11 @@ teploty priamo z verejného ThingSpeak kanála
 
 ## Ako sa počítajú odhady
 
-- **Energia nádrže** = 400 l × 1,163 Wh/(l·K) × ((T_stredná − 30) + (T_spodná − 30)); maximum pri 85 °C je ≈ 51 kWh.
-- **Výdrž nádrže** = energia / (0,25 kW/K × (20 °C − T_vonku)). Tepelná strata 0,25 kW/K je odhad z histórie kanála 163879 (2016–2026).
+- **Energia nádrže** (800 l, výška 170 cm) = integrál teploty po výške od 30 °C; maximum pri 85 °C je ≈ 51 kWh. Teplotný profil je z odpočtov analógových teplomerov: nad 105 cm ako „stredná“, na 80 cm spodná + 0,83 × (stredná − spodná), na 30 cm ako „spodná“, pri dne chladnejšie. Pri 6 odpočtoch sedí na ±1,3 kWh.
+- **Výdrž nádrže** = energia / (0,29 kW/K × (20 °C − T_vonku)). Tepelná strata je odhad z vybíjania nádrže 2016–2026 (kanál 163879).
 - **Poloha ventilu** sa berie z poľa field6. Keď chýba, odhaduje sa z toho, ako sa menia teploty.
 
-Všetko je v jednom súbore `index.html`, bez servera a bez knižníc.
+Aplikácia je v súbore `index.html`, uzavreté sezóny v `data/historia.json`, bez servera a bez knižníc.
 
 ## Aplikácia v mobile (PWA)
 

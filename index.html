@@ -124,10 +124,10 @@
       <defs>
         <linearGradient id="tankFill" x1="0" y1="0" x2="0" y2="1">
           <stop id="tg0" offset="0%" stop-color="#999"/>
-          <stop id="tg1" offset="42%" stop-color="#999"/>
-          <stop id="tg2" offset="56%" stop-color="#999"/>
-          <stop id="tg3" offset="83%" stop-color="#999"/>
-          <stop id="tg4" offset="100%" stop-color="#999"/>
+          <stop id="tg1" offset="38%" stop-color="#999"/>
+          <stop id="tg2" offset="53%" stop-color="#999"/>
+          <stop id="tg3" offset="82%" stop-color="#999"/>
+          <stop id="tg4" offset="94%" stop-color="#999"/>
         </linearGradient>
         <linearGradient id="boilerFill" x1="0" y1="0" x2="0" y2="1">
           <stop id="bg0" offset="0%" stop-color="#999" stop-opacity=".35"/>
@@ -280,7 +280,7 @@
 
   <details class="card">
     <summary>Ako sa počíta teplo a drevo</summary>
-    <p>Nádrž (800 l, výška 180 cm) má dve elektronické čidlá, na 105 a 30 cm. Rozloženie teploty po výške je podľa odpočtov troch analógových teplomerov z 20.–21. 12. 2026: nad 105 cm má nádrž teplotu ako horné čidlo a hlavný prechod medzi teplou a studenou vodou je medzi 30 a 80 cm. Z toho, ako rýchlo nádrž stráca energiu, keď sa dom kúri len z nej, sa odhadla tepelná strata domu 0,29 kW/K (podľa sezóny 0,27–0,33); naprieč rokmi sa takmer nemenila.</p>
+    <p>Nádrž (800 l, výška 170 cm) má dve elektronické čidlá, na 105 a 30 cm. Rozloženie teploty po výške je podľa odpočtov troch analógových teplomerov z 20. 12. 2026 – 1. 1. 2027: nad 105 cm má nádrž teplotu ako horné čidlo a hlavný prechod medzi teplou a studenou vodou je medzi 30 a 80 cm. Z toho, ako rýchlo nádrž stráca energiu, keď sa dom kúri len z nej, sa odhadla tepelná strata domu 0,29 kW/K (podľa sezóny 0,27–0,33); naprieč rokmi sa takmer nemenila.</p>
     <ul>
       <li>Teplo za deň = 0,29 kW/K × (20 °C − priemerná vonkajšia teplota) × 24 h.</li>
       <li>Drevo = teplo / (4,0 kWh/kg × účinnosť kotla 75 %).</li>
@@ -293,7 +293,7 @@
 
   <footer>
     Dáta: ThingSpeak kanál <a href="https://thingspeak.mathworks.com/channels/66456" target="_blank" rel="noopener">66456 (okamžité)</a>, obnova každých 20 s.
-    Energia nádrže = 800 l (výška 180 cm), teplotný profil z dvoch čidiel podľa odpočtov analógových teplomerov (nad 105 cm ako „stredná“, na 80 cm spodná + 78 % rozdielu, na 10 cm spodná − 15 % rozdielu), počítané od 30 °C.
+    Energia nádrže = 800 l (výška 170 cm), teplotný profil z dvoch čidiel podľa odpočtov analógových teplomerov (nad 105 cm ako „stredná“, na 80 cm spodná + 83 % rozdielu, pri dne chladnejšie než „spodná“), počítané od 30 °C.
     Výdrž = energia / (0,29 kW/K × (20 °C − vonku)). História a drevo: polhodinový kanál <a href="https://thingspeak.mathworks.com/channels/163879" target="_blank" rel="noopener">163879</a>.
   </footer>
 </div>
@@ -305,12 +305,16 @@
   const API = `https://api.thingspeak.com/channels/${CHANNEL}/feeds.json`;
   const POLL_MS = 20000;
   const MAX_POINTS = 8000;              // ThingSpeak vráti najviac 8000 záznamov (~40 h)
-  // Nádrž 800 l, 180 cm. Profil podľa odpočtov 20.–21. 12. 2026: nad 105 cm (DS „stredná“) je teplota ako na čidle,
-  // na 80 cm ≈ spodná + 0,78·Δ, na 30 cm = DS „spodná“, na 10 cm ≈ spodná − 0,15·Δ (Δ = stredná − spodná).
-  // Integrál po výške dá E = K·(113,75·m + 66,25·b − 180·T_REF), K = 800/180 l/cm × 1,163 Wh/(l·K).
-  const TANK_K = 800 / 180 * 1.163 / 1000;   // kWh/(K·cm)
-  const tankKwh = (m, b) => TANK_K * (113.75 * m + 66.25 * b - 180 * T_REF);
-  const tankKw = (sm, sb) => TANK_K * (113.75 * sm + 66.25 * sb);   // °C/h → kW
+  // Nádrž 800 l, 170 cm. Teploty po výške podľa 6 odpočtov analógových teplomerov (20. 12. 2026 – 1. 1. 2027):
+  // nad 105 cm ako DS „stredná“, 80 cm = spodná + 0,83·(stredná − spodná), 30 cm = DS „spodná“, 10 cm = tankBottom().
+  // Energia = integrál po výške od 30 °C. Pri odpočtoch sedí na ±1,3 kWh.
+  const TANK_H = 170, MID_F = 0.83;
+  const TANK_K = 800 / TANK_H * 1.163 / 1000;   // kWh/(K·cm)
+  // dno: odmerané pri spodnej 30–56 °C; nad 56 °C je predpoklad, že sa pri plnej nádrži (85 °C) vyrovná
+  const tankBottom = (b) => b <= 28 ? b : b <= 56 ? 18.34 + 0.3453 * b : Math.min(b, 37.68 + (b - 56) * (85 - 37.68) / 29);
+  const tankMid = (m, b) => b + MID_F * (m - b);
+  const tankKwh = (m, b) => TANK_K * ((TANK_H - 92.5) * m + 37.5 * tankMid(m, b) + 35 * b + 20 * tankBottom(b) - TANK_H * T_REF);
+  const tankKw = (m, b, sm, sb) => (tankKwh(m + sm * 0.05, b + sb * 0.05) - tankKwh(m - sm * 0.05, b - sb * 0.05)) / 0.1;   // °C/h → kW
   const T_REF = 30, T_MAX = 85, UA = 0.29, T_IN = 20;
   const LADOMAT_T = 75;   // Ladomat púšťa vodu z kotla do systému až nad touto teplotou
 
@@ -419,7 +423,7 @@
     const burning = sk != null && (sk > 1.5 || (x.k >= 74 && sk > -2));
     const charging = sm != null && sm > 1.5;
     const discharging = sm != null && sm < -1.5;
-    const pTank = (sm != null && sb != null) ? tankKw(sm, sb) : 0;   // kW, + nabíja / − vybíja
+    const pTank = (sm != null && sb != null) ? tankKw(x.m, x.b, sm, sb) : 0;   // kW, + nabíja / − vybíja
     const pumpOn = burning || x.k >= 60;                      // čerpadlo Ladomatu beží
     const ladomat = pumpOn && x.k >= LADOMAT_T - 1;           // Ladomat otvoril: kotol dodáva teplo do systému
     const ladoLoop = pumpOn && !ladomat;                      // pod 75 °C obieha voda len cez kotol a Ladomat
@@ -441,12 +445,11 @@
     $('sKotolState').textContent = ladoLoop && burning ? 'nahrieva sa' : burning ? 'horí' : boilerHot ? 'chladne' : 'vyhasnutý';
     $('flame').setAttribute('opacity', burning ? 1 : 0);
 
-    const d = x.m - x.b;
     $('tg0').setAttribute('stop-color', tempColor(x.m));
     $('tg1').setAttribute('stop-color', tempColor(x.m));
-    $('tg2').setAttribute('stop-color', tempColor(x.b + 0.78 * d));
+    $('tg2').setAttribute('stop-color', tempColor(tankMid(x.m, x.b)));
     $('tg3').setAttribute('stop-color', tempColor(x.b));
-    $('tg4').setAttribute('stop-color', tempColor(x.b - 0.15 * d));
+    $('tg4').setAttribute('stop-color', tempColor(tankBottom(x.b)));
     $('bg0').setAttribute('stop-color', tempColor(x.k));
     $('sValve').textContent = measured ? `otvorený ${f0(x.v)} %` : 'poloha nemeraná';
     $('sValve2').textContent = measured ? smer : '';
