@@ -28,7 +28,14 @@
   header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
   h1 { font-size: 22px; font-weight: 600; margin: 0; }
   .hdr-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .install { border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 9px; padding: 5px 11px; font: inherit; font-size: 13px; cursor: pointer; }
+  .install { border: 0; background: var(--fg); color: var(--bg); border-radius: 9px; padding: 8px 14px; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+  .install[hidden] { display: none; }
+  .idlg { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--fg); padding: 18px; width: min(400px, calc(100vw - 32px)); box-sizing: border-box; }
+  .idlg::backdrop { background: rgba(0, 0, 0, .5); }
+  .idlg h2 { margin: 0 0 8px; }
+  .idlg h3 { margin: 12px 0 2px; font-size: 14px; font-weight: 600; }
+  .idlg p { margin: 0 0 6px; font-size: 14px; line-height: 1.5; }
+  .idlg .install { margin-top: 12px; }
   .wrap { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); padding-top: max(16px, env(safe-area-inset-top)); }
   .status { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; }
@@ -114,7 +121,7 @@
   <header>
     <h1>Kotolňa – živý prehľad</h1>
     <div class="hdr-right">
-      <button id="installBtn" class="install" hidden>Nainštalovať</button>
+      <button id="installBtn" class="install" type="button">Inštalovať</button>
       <div class="status"><span class="dot" id="dot"></span><span id="statusText">Načítavam…</span></div>
     </div>
   </header>
@@ -298,6 +305,20 @@
   </footer>
 </div>
 
+<dialog class="idlg" id="installDlg" aria-labelledby="installH">
+  <h2 id="installH">Inštalácia aplikácie</h2>
+  <p>Inštalácia sa spúšťa z menu prehliadača:</p>
+  <div data-os="android">
+    <h3>Vivaldi</h3><p>Menu Vivaldi → Pridať stránku do → Domovská obrazovka → Inštalovať.</p>
+    <h3>Chrome</h3><p>Menu ⋮ → Pridať na plochu → Inštalovať.</p>
+  </div>
+  <div data-os="ios"><h3>iPhone a iPad</h3><p>V Safari tlačidlo Zdieľať → Pridať na plochu.</p></div>
+  <div data-os="pc">
+    <h3>Vivaldi</h3><p>Pravým tlačidlom na kartu stránky → Progresívne webové aplikácie → Inštalovať Kotolňa.</p>
+    <h3>Chrome a Edge</h3><p>Ikona inštalácie vpravo v adresnom riadku.</p>
+  </div>
+  <form method="dialog"><button class="install">Rozumiem</button></form>
+</dialog>
 <script>
 (() => {
   // ---- nastavenia ----
@@ -1044,10 +1065,21 @@
 // inštalácia ako aplikácia (PWA)
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 let installEvt = null;
-const installBtn = document.getElementById('installBtn');
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; installBtn.hidden = false; });
-installBtn.addEventListener('click', async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; installBtn.hidden = true; });
-window.addEventListener('appinstalled', () => { installBtn.hidden = true; });
+const installBtn = document.getElementById('installBtn'), installDlg = document.getElementById('installDlg');
+const isApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+installBtn.hidden = isApp();
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; });
+window.addEventListener('appinstalled', () => { installBtn.hidden = true; if (installDlg.open) installDlg.close(); });
+installBtn.addEventListener('click', async () => {
+  if (installEvt) {                       // prehliadač vie inštalovať priamo
+    const ev = installEvt; installEvt = null;
+    try { await ev.prompt(); await ev.userChoice; return; } catch (e) { /* ukáže sa návod */ }
+  }
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const os = ios ? 'ios' : /Android/.test(navigator.userAgent) ? 'android' : 'pc';
+  for (const d of installDlg.querySelectorAll('[data-os]')) d.hidden = d.dataset.os !== os;
+  installDlg.showModal();
+});
 </script>
 </body>
 </html>

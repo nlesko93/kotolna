@@ -37,7 +37,7 @@ Aplikácia je v súbore `index.html`, uzavreté sezóny v `data/historia.json`, 
 
 Stránka sa dá nainštalovať ako aplikácia:
 
-- **Android (Chrome):** tlačidlo *Nainštalovať* v hlavičke stránky, alebo menu ⋮ → *Pridať na plochu / Inštalovať aplikáciu*.
+- **Android (Chrome):** tlačidlo *Inštalovať* v hlavičke stránky, alebo menu ⋮ → *Pridať na plochu / Inštalovať aplikáciu*.
 - **iPhone (Safari):** tlačidlo Zdieľať → *Pridať na plochu*.
 
 Aplikácia sa otvorí aj bez siete (posledná uložená verzia stránky), živé dáta z ThingSpeaku sa však načítajú až so sieťou.
